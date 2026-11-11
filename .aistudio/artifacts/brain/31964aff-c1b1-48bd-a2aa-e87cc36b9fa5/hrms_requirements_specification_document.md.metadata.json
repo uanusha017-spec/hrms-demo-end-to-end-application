@@ -1,0 +1,5 @@
+{
+  "summary":  "Comprehensive Software Requirements Specification (SRS/RSD) document for NattonFlow HR detailing the client demo booking workflow, anti-dummy email verification mechanisms, persistent storage architecture, granular role-based access control (RBAC) permissions matrix across 8 user roles, and multi-stage workflow validation rules.",
+  "updatedAt":  "2026-11-11T11:06:09.162874494Z",
+  "userFacing":  true
+}
