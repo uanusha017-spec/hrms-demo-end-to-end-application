@@ -74,6 +74,8 @@ export interface AttendanceRecord {
   correctionRequested?: boolean;
   correctionReason?: string;
   correctionStatus?: 'pending' | 'approved' | 'rejected';
+  officeLocationVerified?: boolean;
+  officeCampus?: string;
 }
 
 export interface LeaveRequest {
@@ -311,10 +313,13 @@ export interface AppNotification {
   id: string;
   tenantId: string; // Multi-tenant partition: isolated to each company
   title: string;
+  description?: string;
   time: string;
   read: boolean;
-  category?: 'payroll' | 'leave' | 'attendance' | 'recruitment' | 'security' | 'onboarding';
+  category?: 'payroll' | 'leave' | 'attendance' | 'recruitment' | 'security' | 'onboarding' | 'announcement';
   priority?: 'normal' | 'urgent';
+  targetView?: string; // Redirect view route when clicked (e.g. 'leaves', 'payroll', 'attendance', 'employees')
+  createdBy?: string;
 }
 
 

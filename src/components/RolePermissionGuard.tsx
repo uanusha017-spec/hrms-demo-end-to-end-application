@@ -23,7 +23,8 @@ export const RolePermissionGuard: React.FC<RolePermissionGuardProps> = ({
   }
 
   const roleLabels: Record<UserRole, string> = {
-    super_admin: 'SaaS Super Admin',
+    super_admin: 'Application Owner / Root Admin',
+    tenant_super_admin: 'Company Super Admin',
     company_owner: 'Company Owner / C-Suite',
     hr_admin: 'HR Admin (Full Access)',
     payroll_admin: 'Payroll & Finance Admin',

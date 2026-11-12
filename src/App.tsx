@@ -33,6 +33,9 @@ const MainLayout: React.FC = () => {
     return (
       <div className="relative">
         <LoginView />
+        {/* Modals rendered so trial verification works from LoginView */}
+        <DispatchedEmailModal />
+        <BookDemoModal />
         {toastMessage && (
           <div className="fixed bottom-6 right-6 bg-[#14213D] text-white px-4 py-3 rounded-xl shadow-2xl z-50 flex items-center gap-2.5 text-xs font-semibold border border-slate-700 animate-in fade-in slide-in-from-bottom-3">
             <CheckCircle2 size={16} className="text-emerald-400 flex-shrink-0" />
@@ -83,7 +86,7 @@ const MainLayout: React.FC = () => {
             
             {currentView === 'recruitment' && (
               <RolePermissionGuard 
-                requiredRoles={['super_admin', 'company_owner', 'hr_admin', 'recruiter', 'manager']}
+                requiredRoles={['super_admin', 'tenant_super_admin', 'company_owner', 'hr_admin', 'recruiter', 'manager']}
                 moduleName="Talent Acquisition (ATS Pipeline)"
               >
                 <RecruitmentView />
@@ -104,7 +107,7 @@ const MainLayout: React.FC = () => {
 
             {currentView === 'demo_bookings' && (
               <RolePermissionGuard 
-                requiredRoles={['super_admin', 'hr_admin']}
+                requiredRoles={['super_admin', 'tenant_super_admin', 'hr_admin']}
                 moduleName="Verified Client Demo Requests & Leads Registry"
               >
                 <DemoBookingsView />
@@ -113,7 +116,7 @@ const MainLayout: React.FC = () => {
 
             {currentView === 'audit_logs' && (
               <RolePermissionGuard 
-                requiredRoles={['super_admin', 'company_owner', 'hr_admin', 'payroll_admin']}
+                requiredRoles={['super_admin', 'tenant_super_admin', 'company_owner', 'hr_admin', 'payroll_admin']}
                 moduleName="Security Audit Vault & Immutable Logs"
               >
                 <AuditLogsView />
@@ -122,7 +125,7 @@ const MainLayout: React.FC = () => {
 
             {currentView === 'reports' && (
               <RolePermissionGuard 
-                requiredRoles={['super_admin', 'company_owner', 'hr_admin', 'payroll_admin', 'manager']}
+                requiredRoles={['super_admin', 'tenant_super_admin', 'company_owner', 'hr_admin', 'payroll_admin', 'manager']}
                 moduleName="Executive Workforce Analytics"
               >
                 <ReportsView />
@@ -131,7 +134,7 @@ const MainLayout: React.FC = () => {
 
             {currentView === 'settings' && (
               <RolePermissionGuard 
-                requiredRoles={['super_admin', 'company_owner', 'hr_admin']}
+                requiredRoles={['super_admin', 'tenant_super_admin', 'company_owner', 'hr_admin']}
                 moduleName="Organization & Corporate Policy Settings"
               >
                 <SettingsView />

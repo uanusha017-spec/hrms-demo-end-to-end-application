@@ -414,9 +414,11 @@ export const PublicWebsiteView: React.FC = () => {
                     </label>
                     <input
                       type="email"
-                      disabled
+                      required
                       value={trialEmail}
-                      className="w-full text-xs px-3 py-2 rounded-lg border border-slate-200 bg-slate-100 font-medium text-slate-600"
+                      onChange={(e) => setTrialEmail(e.target.value)}
+                      placeholder="e.g. uanusha017@gmail.com, alex@stripe.com"
+                      className="w-full text-xs px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:border-[#4361EE] bg-white font-medium text-slate-800"
                     />
                   </div>
 
@@ -472,9 +474,9 @@ export const PublicWebsiteView: React.FC = () => {
                 <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-1.5 text-[11px]">
                   <p className="font-bold text-slate-800">Dynamic Email Payload Manifest:</p>
                   <p><span className="text-slate-500">To:</span> <strong className="text-slate-900">{customName || derivedName}</strong> &lt;{trialEmail}&gt;</p>
-                  <p><span className="text-slate-500">From:</span> NattonFlow HR Enterprise &lt;onboarding@nattonflow.com&gt;</p>
+                  <p><span className="text-slate-500">From:</span> <strong className="text-slate-900">{customCompany || derivedCompany} HR Platform</strong> &lt;onboarding@{(customCompany || derivedCompany).toLowerCase().replace(/[^a-z0-9]/g, '-')}.com&gt;</p>
                   <p><span className="text-slate-500">Dedicated Tenant URL:</span> <span className="font-mono text-[#4361EE]">https://{(customCompany || derivedCompany).toLowerCase().replace(/[^a-z0-9]/g, '-')}.nattonflow.hr/workspace</span></p>
-                  <p><span className="text-slate-500">Included:</span> 14-Day Enterprise Trial, 250 Seats, 8-Stage Payroll, Biometric Attendance, One-Time Access OTP Token</p>
+                  <p><span className="text-slate-500">Included:</span> 14-Day Enterprise Trial, 250 Seats, 8-Stage Payroll, Biometric Attendance, 6-Digit Email Verification Code</p>
                 </div>
 
                 {/* Sending Progress Animation */}
@@ -702,7 +704,12 @@ export const PublicWebsiteView: React.FC = () => {
                 </ul>
               </div>
               <button 
-                onClick={() => setCurrentView('dashboard')}
+                onClick={() => {
+                  setShowConfigModal(true);
+                  if (!customCompany) setCustomCompany('Acme Technologies');
+                  if (!customName) setCustomName('Anusha');
+                  if (!trialEmail) setTrialEmail('uanusha017@gmail.com');
+                }}
                 className="w-full mt-6 py-2.5 text-xs font-bold text-white bg-[#4361EE] hover:bg-blue-700 rounded-xl shadow-md transition-colors cursor-pointer"
               >
                 Start 14-Day Free Trial (₹{billingCycle === 'annual' ? '479' : '599'})

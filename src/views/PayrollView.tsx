@@ -288,28 +288,39 @@ export const PayrollView: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-slate-700">
-              {visiblePayslips.map(slip => (
-                <tr key={slip.id} className="hover:bg-slate-50/70">
-                  <td className="py-3 px-4">
-                    <p className="font-bold text-slate-900">{slip.employeeName}</p>
-                    <p className="text-[10px] text-slate-400 font-mono">{slip.employeeCode}</p>
-                  </td>
-                  <td className="py-3 px-4 text-slate-600">{slip.designation}</td>
-                  <td className="py-3 px-4 font-mono text-slate-500">{slip.bankAccountMasked}</td>
-                  <td className="py-3 px-4 font-semibold text-slate-800">{slip.paidDays} / {slip.workingDays}</td>
-                  <td className="py-3 px-4 font-medium text-slate-900">₹{slip.grossEarnings.toLocaleString('en-IN')}</td>
-                  <td className="py-3 px-4 text-rose-600 font-medium">-₹{slip.totalDeductions.toLocaleString('en-IN')}</td>
-                  <td className="py-3 px-4 font-bold text-emerald-700">₹{slip.netPayable.toLocaleString('en-IN')}</td>
-                  <td className="py-3 px-4 text-right">
-                    <button
-                      onClick={() => setSelectedPayslip(slip)}
-                      className="px-3 py-1 text-xs font-semibold text-[#4361EE] hover:bg-blue-50 rounded-md transition-colors"
-                    >
-                      View Payslip
-                    </button>
+              {visiblePayslips.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="py-10 text-center text-slate-400">
+                    <p className="font-semibold text-slate-600">No payslips calculated for {currentTenant.name} in this cycle.</p>
+                    <p className="text-[11px] text-slate-400 mt-1">
+                      {isPayrollAdmin ? 'Click "Run Validation Engine" above to dynamically calculate compensation ledger from onboarded staff.' : 'Your official payslip will appear here once processed by Finance.'}
+                    </p>
                   </td>
                 </tr>
-              ))}
+              ) : (
+                visiblePayslips.map(slip => (
+                  <tr key={slip.id} className="hover:bg-slate-50/70">
+                    <td className="py-3 px-4">
+                      <p className="font-bold text-slate-900">{slip.employeeName}</p>
+                      <p className="text-[10px] text-slate-400 font-mono">{slip.employeeCode}</p>
+                    </td>
+                    <td className="py-3 px-4 text-slate-600">{slip.designation}</td>
+                    <td className="py-3 px-4 font-mono text-slate-500">{slip.bankAccountMasked}</td>
+                    <td className="py-3 px-4 font-semibold text-slate-800">{slip.paidDays} / {slip.workingDays}</td>
+                    <td className="py-3 px-4 font-medium text-slate-900">₹{slip.grossEarnings.toLocaleString('en-IN')}</td>
+                    <td className="py-3 px-4 text-rose-600 font-medium">-₹{slip.totalDeductions.toLocaleString('en-IN')}</td>
+                    <td className="py-3 px-4 font-bold text-emerald-700">₹{slip.netPayable.toLocaleString('en-IN')}</td>
+                    <td className="py-3 px-4 text-right">
+                      <button
+                        onClick={() => setSelectedPayslip(slip)}
+                        className="px-3 py-1 text-xs font-semibold text-[#4361EE] hover:bg-blue-50 rounded-md transition-colors"
+                      >
+                        View Payslip
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>

@@ -55,10 +55,28 @@ export const Sidebar: React.FC<SidebarProps> = ({ collapsed, setCollapsed }) => 
     switch (role) {
       case 'super_admin':
         return [
-          { id: 'dashboard', label: 'Platform Health Metrics', icon: BarChart3 },
+          { id: 'dashboard', label: 'Platform Architecture & Owner', icon: BarChart3, badge: 'Owner' },
           { id: 'super_admin', label: 'Multi-Tenant SaaS Hub', icon: ShieldCheck, badge: 'Platform' },
+          { id: 'employees', label: 'Global Staff Directory', icon: Users },
           { id: 'demo_bookings', label: 'Verified Demo Leads', icon: CalendarIcon, badge: 'Leads' },
           { id: 'audit_logs', label: 'Global Audit Vault', icon: Lock },
+          { id: 'spec_document', label: 'Requirement Spec (RSD)', icon: FileText, badge: 'SRS' }
+        ];
+
+      case 'tenant_super_admin':
+        return [
+          { id: 'dashboard', label: 'Company Governance Cockpit', icon: BarChart3, badge: 'SuperAdmin' },
+          { id: 'employees', label: 'Company Headcount & CRUD', icon: Users, badge: 'Staff' },
+          { id: 'attendance', label: 'Biometric Attendance', icon: Clock },
+          { id: 'leaves', label: 'Time Off & Approvals', icon: Calendar, badge: 'Workflows' },
+          { id: 'payroll', label: 'Executive Payroll Engine', icon: CreditCard, badge: 'ACH Ready' },
+          { id: 'recruitment', label: 'Talent Acquisition (ATS)', icon: Briefcase, badge: 'ATS' },
+          { id: 'performance', label: 'Performance Appraisals', icon: TrendingUp },
+          { id: 'expenses', label: 'Expense Reimbursements', icon: Receipt },
+          { id: 'assets', label: 'Company IT Assets', icon: Laptop },
+          { id: 'reports', label: 'Corporate Analytics', icon: Layers },
+          { id: 'settings', label: 'Company Policies & Config', icon: Settings },
+          { id: 'audit_logs', label: 'Company Audit Vault', icon: Lock },
           { id: 'spec_document', label: 'Requirement Spec (RSD)', icon: FileText, badge: 'SRS' }
         ];
 

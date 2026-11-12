@@ -143,14 +143,14 @@ export const MobilePreviewView: React.FC = () => {
                   <div className="mt-3">
                     {!isCheckedIn ? (
                       <button
-                        onClick={checkInCurrentEmployee}
+                        onClick={() => checkInCurrentEmployee(true)}
                         className="w-full py-2.5 bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold rounded-xl shadow-lg shadow-emerald-900/40 active:scale-98 transition-all"
                       >
                         Swipe / Tap to Clock In
                       </button>
                     ) : !isCheckedOut ? (
                       <button
-                        onClick={checkOutCurrentEmployee}
+                        onClick={() => checkOutCurrentEmployee(true)}
                         className="w-full py-2.5 bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold rounded-xl shadow-lg shadow-amber-900/40 active:scale-98 transition-all"
                       >
                         Tap to Clock Out

@@ -16,7 +16,7 @@ import { LeaveRequest } from '../types';
 import { HOLIDAY_CALENDAR } from '../data/mockData';
 
 export const LeavesView: React.FC = () => {
-  const { leaves, currentUser, applyLeave, updateLeaveStatus, showToast } = useApp();
+  const { leaves, currentUser, currentTenant, applyLeave, updateLeaveStatus, showToast } = useApp();
 
   const [showApplyModal, setShowApplyModal] = useState(false);
   const [leaveType, setLeaveType] = useState<LeaveRequest['leaveType']>('Paid Annual');
@@ -25,10 +25,12 @@ export const LeavesView: React.FC = () => {
   const [days, setDays] = useState(1);
   const [reason, setReason] = useState('');
 
-  const isManager = currentUser.role === 'manager' || currentUser.role === 'team_lead' || currentUser.role === 'hr_admin' || currentUser.role === 'company_owner' || currentUser.role === 'super_admin';
+  const isManager = currentUser.role === 'manager' || currentUser.role === 'team_lead' || currentUser.role === 'hr_admin' || currentUser.role === 'company_owner' || currentUser.role === 'super_admin' || currentUser.role === 'tenant_super_admin';
 
-  const myLeaves = leaves.filter(l => l.employeeId === currentUser.id);
-  const pendingForApproval = leaves.filter(l => l.status === 'pending');
+  // Strict tenant data isolation
+  const tenantLeaves = leaves.filter(l => l.tenantId === currentTenant.id);
+  const myLeaves = tenantLeaves.filter(l => l.employeeId === currentUser.id);
+  const pendingForApproval = tenantLeaves.filter(l => l.status === 'pending');
 
   const handleApply = (e: React.FormEvent) => {
     e.preventDefault();
@@ -182,28 +184,37 @@ export const LeavesView: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-slate-700">
-                {leaves.map((l) => (
-                  <tr key={l.id} className="hover:bg-slate-50/70">
-                    <td className="py-3 px-3 font-medium text-slate-900">{l.employeeName}</td>
-                    <td className="py-3 px-3">{l.leaveType}</td>
-                    <td className="py-3 px-3 text-slate-500">{l.startDate} to {l.endDate}</td>
-                    <td className="py-3 px-3 font-semibold text-slate-800">{l.days}</td>
-                    <td className="py-3 px-3">
-                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
-                        l.status === 'approved' 
-                          ? 'bg-emerald-50 text-emerald-700' 
-                          : l.status === 'pending'
-                          ? 'bg-amber-50 text-amber-700'
-                          : 'bg-rose-50 text-rose-700'
-                      }`}>
-                        {l.status.toUpperCase()}
-                      </span>
-                    </td>
-                    <td className="py-3 px-3 text-slate-400 text-[11px] truncate max-w-[140px]">
-                      {l.approvalNotes || l.reason}
+                {tenantLeaves.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="py-8 text-center text-slate-400">
+                      <p className="font-semibold text-slate-600">No leave requests logged for {currentTenant.name}.</p>
+                      <p className="text-[11px] text-slate-400 mt-1">Click "Apply for Leave" above to dynamically submit time-off.</p>
                     </td>
                   </tr>
-                ))}
+                ) : (
+                  tenantLeaves.map((l) => (
+                    <tr key={l.id} className="hover:bg-slate-50/70">
+                      <td className="py-3 px-3 font-medium text-slate-900">{l.employeeName}</td>
+                      <td className="py-3 px-3">{l.leaveType}</td>
+                      <td className="py-3 px-3 text-slate-500">{l.startDate} to {l.endDate}</td>
+                      <td className="py-3 px-3 font-semibold text-slate-800">{l.days}</td>
+                      <td className="py-3 px-3">
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                          l.status === 'approved' 
+                            ? 'bg-emerald-50 text-emerald-700' 
+                            : l.status === 'pending'
+                            ? 'bg-amber-50 text-amber-700'
+                            : 'bg-rose-50 text-rose-700'
+                        }`}>
+                          {l.status.toUpperCase()}
+                        </span>
+                      </td>
+                      <td className="py-3 px-3 text-slate-400 text-[11px] truncate max-w-[140px]">
+                        {l.approvalNotes || l.reason}
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>

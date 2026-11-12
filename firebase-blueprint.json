@@ -1,0 +1,168 @@
+{
+  "entities": {
+    "Tenant": {
+      "title": "Tenant",
+      "description": "Enterprise tenant workspace partition",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "slug": { "type": "string" },
+        "domain": { "type": "string" },
+        "plan": { "type": "string" },
+        "status": { "type": "string" },
+        "currency": { "type": "string" },
+        "timezone": { "type": "string" },
+        "totalEmployees": { "type": "number" },
+        "createdAt": { "type": "string" },
+        "monthlyBilling": { "type": "number" }
+      },
+      "required": ["id", "name", "plan", "status"]
+    },
+    "User": {
+      "title": "User",
+      "description": "Employee or administrator corporate persona",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "tenantId": { "type": "string" },
+        "name": { "type": "string" },
+        "email": { "type": "string" },
+        "avatar": { "type": "string" },
+        "role": { "type": "string" },
+        "title": { "type": "string" },
+        "department": { "type": "string" },
+        "employeeCode": { "type": "string" },
+        "phone": { "type": "string" },
+        "joinDate": { "type": "string" },
+        "salaryBase": { "type": "number" },
+        "status": { "type": "string" },
+        "isAppOwner": { "type": "boolean" },
+        "companySuperAdminTenantId": { "type": "string" }
+      },
+      "required": ["id", "tenantId", "name", "email", "role"]
+    },
+    "AttendanceRecord": {
+      "title": "AttendanceRecord",
+      "description": "Biometric and geofenced employee attendance clock-in record",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "tenantId": { "type": "string" },
+        "employeeId": { "type": "string" },
+        "employeeName": { "type": "string" },
+        "department": { "type": "string" },
+        "date": { "type": "string" },
+        "checkIn": { "type": "string" },
+        "checkOut": { "type": "string" },
+        "status": { "type": "string" },
+        "workHours": { "type": "number" },
+        "location": { "type": "string" },
+        "ipAddress": { "type": "string" },
+        "officeLocationVerified": { "type": "boolean" },
+        "officeCampus": { "type": "string" }
+      },
+      "required": ["id", "tenantId", "employeeId", "date", "checkIn"]
+    },
+    "LeaveRequest": {
+      "title": "LeaveRequest",
+      "description": "Employee time-off application and approval request",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "tenantId": { "type": "string" },
+        "employeeId": { "type": "string" },
+        "employeeName": { "type": "string" },
+        "department": { "type": "string" },
+        "leaveType": { "type": "string" },
+        "startDate": { "type": "string" },
+        "endDate": { "type": "string" },
+        "days": { "type": "number" },
+        "reason": { "type": "string" },
+        "status": { "type": "string" },
+        "appliedOn": { "type": "string" }
+      },
+      "required": ["id", "tenantId", "employeeId", "leaveType", "startDate", "endDate", "status"]
+    },
+    "PayrollCycle": {
+      "title": "PayrollCycle",
+      "description": "Monthly payroll processing cycle and statutory deductions",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "tenantId": { "type": "string" },
+        "month": { "type": "string" },
+        "periodStart": { "type": "string" },
+        "periodEnd": { "type": "string" },
+        "status": { "type": "string" },
+        "totalGross": { "type": "number" },
+        "totalDeductions": { "type": "number" },
+        "totalNet": { "type": "number" },
+        "employeeCount": { "type": "number" }
+      },
+      "required": ["id", "tenantId", "month", "status"]
+    },
+    "AppNotification": {
+      "title": "AppNotification",
+      "description": "Tenant-isolated corporate broadcast and workflow notification",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "tenantId": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "time": { "type": "string" },
+        "read": { "type": "boolean" },
+        "category": { "type": "string" },
+        "priority": { "type": "string" },
+        "targetView": { "type": "string" }
+      },
+      "required": ["id", "tenantId", "title", "read"]
+    },
+    "ClientDemoBooking": {
+      "title": "ClientDemoBooking",
+      "description": "Client demo requests, leads, and 14-day trial activations",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "fullName": { "type": "string" },
+        "workEmail": { "type": "string" },
+        "companyName": { "type": "string" },
+        "status": { "type": "string" },
+        "verificationToken": { "type": "string" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "workEmail", "companyName", "status"]
+    }
+  },
+  "firestore": {
+    "/tenants/{tenantId}": {
+      "schema": "Tenant",
+      "description": "Multi-tenant company workspace configurations"
+    },
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "Employee and administrator profiles"
+    },
+    "/attendance/{recordId}": {
+      "schema": "AttendanceRecord",
+      "description": "Biometric and geofenced attendance punches"
+    },
+    "/leaves/{leaveId}": {
+      "schema": "LeaveRequest",
+      "description": "Time-off requests and approvals"
+    },
+    "/payroll_cycles/{cycleId}": {
+      "schema": "PayrollCycle",
+      "description": "Monthly payroll cycles"
+    },
+    "/notifications/{notificationId}": {
+      "schema": "AppNotification",
+      "description": "Company-isolated notifications"
+    },
+    "/demo_bookings/{bookingId}": {
+      "schema": "ClientDemoBooking",
+      "description": "Client demo and trial requests"
+    }
+  }
+}

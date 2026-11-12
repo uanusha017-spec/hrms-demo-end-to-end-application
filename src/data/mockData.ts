@@ -80,7 +80,7 @@ export const INITIAL_TENANTS: Tenant[] = [
 ];
 
 export const INITIAL_USERS: User[] = [
-  // Platform Owner / Root Super Admin
+  // Platform Owner / Root Super Admin (Single Application Owner for the whole platform)
   {
     id: 'usr-super-1',
     tenantId: 'tenant-acme',
@@ -98,7 +98,7 @@ export const INITIAL_USERS: User[] = [
     leaveBalances: { paid: 30, sick: 15, casual: 10, unpaid: 0 },
     status: 'active'
   },
-  // Company Super Admins (Appointed by Application Owner per company)
+  // Company Super Admins (One Sub-Owner per company, appointed by Application Owner)
   {
     id: 'usr-acme-super-admin',
     tenantId: 'tenant-acme',
@@ -149,470 +149,16 @@ export const INITIAL_USERS: User[] = [
     salaryBase: 225000,
     leaveBalances: { paid: 28, sick: 12, casual: 6, unpaid: 0 },
     status: 'active'
-  },
-  // Company Owner / Admin
-  {
-    id: 'usr-owner-1',
-    tenantId: 'tenant-acme',
-    name: 'Marcus Sterling',
-    email: 'marcus.s@acmecloud.io',
-    avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-    role: 'company_owner',
-    title: 'Managing Director & Founder',
-    department: 'Executive Leadership',
-    employeeCode: 'ACM-001',
-    phone: '+1 (555) 234-8901',
-    joinDate: '2021-03-01',
-    salaryBase: 22000,
-    leaveBalances: { paid: 28, sick: 10, casual: 5, unpaid: 0 },
-    status: 'active'
-  },
-  // HR Admin
-  {
-    id: 'usr-hr-1',
-    tenantId: 'tenant-acme',
-    name: 'Sophia Reynolds',
-    email: 'sophia.r@acmecloud.io',
-    avatar: 'https://images.unsplash.com/photo-1580489944761-15a19d654956?w=150&auto=format&fit=crop&q=80',
-    role: 'hr_admin',
-    title: 'Head of People & Culture',
-    department: 'Human Resources',
-    employeeCode: 'ACM-008',
-    phone: '+1 (555) 443-1290',
-    joinDate: '2022-06-15',
-    salaryBase: 12500,
-    leaveBalances: { paid: 18, sick: 8, casual: 4, unpaid: 0 },
-    status: 'active'
-  },
-  // Payroll Admin
-  {
-    id: 'usr-pay-1',
-    tenantId: 'tenant-acme',
-    name: 'David Chen, CPA',
-    email: 'david.chen@acmecloud.io',
-    avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80',
-    role: 'payroll_admin',
-    title: 'Lead Compensation & Benefits Specialist',
-    department: 'Finance & Payroll',
-    employeeCode: 'ACM-014',
-    phone: '+1 (555) 891-4421',
-    joinDate: '2023-01-20',
-    salaryBase: 11200,
-    leaveBalances: { paid: 16, sick: 9, casual: 3, unpaid: 0 },
-    status: 'active'
-  },
-  // Manager
-  {
-    id: 'usr-mgr-1',
-    tenantId: 'tenant-acme',
-    name: 'Rachel K. Albright',
-    email: 'rachel.a@acmecloud.io',
-    avatar: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=150&auto=format&fit=crop&q=80',
-    role: 'manager',
-    title: 'VP of Engineering',
-    department: 'Engineering',
-    employeeCode: 'ACM-022',
-    phone: '+1 (555) 772-9011',
-    joinDate: '2022-09-01',
-    salaryBase: 16500,
-    leaveBalances: { paid: 20, sick: 10, casual: 5, unpaid: 0 },
-    status: 'active'
-  },
-  // Team Lead
-  {
-    id: 'usr-lead-1',
-    tenantId: 'tenant-acme',
-    name: 'Tariq Al-Mansoor',
-    email: 'tariq.m@acmecloud.io',
-    avatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150&auto=format&fit=crop&q=80',
-    role: 'team_lead',
-    title: 'Staff Frontend Lead',
-    department: 'Engineering',
-    employeeCode: 'ACM-045',
-    phone: '+1 (555) 304-7712',
-    joinDate: '2023-04-12',
-    managerId: 'usr-mgr-1',
-    managerName: 'Rachel K. Albright',
-    salaryBase: 13800,
-    leaveBalances: { paid: 14, sick: 6, casual: 4, unpaid: 0 },
-    status: 'active'
-  },
-  // Employee
-  {
-    id: 'usr-emp-1',
-    tenantId: 'tenant-acme',
-    name: 'Maya Lin',
-    email: 'maya.lin@acmecloud.io',
-    avatar: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=150&auto=format&fit=crop&q=80',
-    role: 'employee',
-    title: 'Senior Product Designer',
-    department: 'Design',
-    employeeCode: 'ACM-088',
-    phone: '+1 (555) 902-1144',
-    joinDate: '2023-11-01',
-    managerId: 'usr-mgr-1',
-    managerName: 'Rachel K. Albright',
-    salaryBase: 9800,
-    leaveBalances: { paid: 14, sick: 7, casual: 3, unpaid: 0 },
-    status: 'active'
-  },
-  // Recruiter
-  {
-    id: 'usr-rec-1',
-    tenantId: 'tenant-acme',
-    name: 'Liam O’Connor',
-    email: 'liam.o@acmecloud.io',
-    avatar: 'https://images.unsplash.com/photo-1522075469751-3a6694fb2f61?w=150&auto=format&fit=crop&q=80',
-    role: 'recruiter',
-    title: 'Senior Talent Acquisition Partner',
-    department: 'Human Resources',
-    employeeCode: 'ACM-062',
-    phone: '+1 (555) 601-3829',
-    joinDate: '2024-02-15',
-    managerId: 'usr-hr-1',
-    managerName: 'Sophia Reynolds',
-    salaryBase: 8900,
-    leaveBalances: { paid: 15, sick: 8, casual: 2, unpaid: 0 },
-    status: 'active'
-  },
-  // Additional Employees for realistic enterprise dataset
-  {
-    id: 'usr-emp-2',
-    tenantId: 'tenant-acme',
-    name: 'Carlos Mendez',
-    email: 'carlos.m@acmecloud.io',
-    avatar: 'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=150&auto=format&fit=crop&q=80',
-    role: 'employee',
-    title: 'DevOps Engineer',
-    department: 'Engineering',
-    employeeCode: 'ACM-092',
-    phone: '+1 (555) 412-8819',
-    joinDate: '2024-05-10',
-    managerId: 'usr-mgr-1',
-    managerName: 'Rachel K. Albright',
-    salaryBase: 10400,
-    leaveBalances: { paid: 12, sick: 5, casual: 2, unpaid: 0 },
-    status: 'active'
-  },
-  {
-    id: 'usr-emp-3',
-    tenantId: 'tenant-acme',
-    name: 'Aisha Patel',
-    email: 'aisha.p@acmecloud.io',
-    avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-    role: 'employee',
-    title: 'Growth Marketing Manager',
-    department: 'Marketing',
-    employeeCode: 'ACM-104',
-    phone: '+1 (555) 789-3211',
-    joinDate: '2024-08-01',
-    salaryBase: 92000,
-    leaveBalances: { paid: 16, sick: 6, casual: 3, unpaid: 0 },
-    status: 'on_leave'
-  },
-  // Globex Robotics Isolated Staff
-  {
-    id: 'usr-globex-owner',
-    tenantId: 'tenant-globex',
-    name: 'Anand Verma',
-    email: 'anand.v@globex.ai',
-    avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80',
-    role: 'company_owner',
-    title: 'Chief Executive Officer',
-    department: 'Executive Leadership',
-    employeeCode: 'GLB-001',
-    phone: '+91 98201 44552',
-    joinDate: '2023-01-15',
-    salaryBase: 260000,
-    leaveBalances: { paid: 25, sick: 10, casual: 6, unpaid: 0 },
-    status: 'active'
-  },
-  {
-    id: 'usr-globex-hr',
-    tenantId: 'tenant-globex',
-    name: 'Kavita Reddy',
-    email: 'kavita.r@globex.ai',
-    avatar: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150&auto=format&fit=crop&q=80',
-    role: 'hr_admin',
-    title: 'Head of People & Robotics Talent',
-    department: 'Human Resources',
-    employeeCode: 'GLB-012',
-    phone: '+91 98202 88991',
-    joinDate: '2023-04-01',
-    salaryBase: 135000,
-    leaveBalances: { paid: 20, sick: 8, casual: 4, unpaid: 0 },
-    status: 'active'
-  },
-  {
-    id: 'usr-globex-eng',
-    tenantId: 'tenant-globex',
-    name: 'Rohan Desai',
-    email: 'rohan.d@globex.ai',
-    avatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150&auto=format&fit=crop&q=80',
-    role: 'manager',
-    title: 'Lead Robotics Software Architect',
-    department: 'Engineering',
-    employeeCode: 'GLB-035',
-    phone: '+91 98203 77112',
-    joinDate: '2023-08-10',
-    salaryBase: 175000,
-    leaveBalances: { paid: 18, sick: 7, casual: 5, unpaid: 0 },
-    status: 'active'
-  },
-  {
-    id: 'usr-globex-tech',
-    tenantId: 'tenant-globex',
-    name: 'Priya Nair',
-    email: 'priya.n@globex.ai',
-    avatar: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=150&auto=format&fit=crop&q=80',
-    role: 'employee',
-    title: 'Automation & Sensor Specialist',
-    department: 'Hardware R&D',
-    employeeCode: 'GLB-058',
-    phone: '+91 98204 33221',
-    joinDate: '2024-02-01',
-    salaryBase: 105000,
-    leaveBalances: { paid: 15, sick: 6, casual: 3, unpaid: 0 },
-    status: 'active'
-  },
-  // Hyperion BioPharma Isolated Staff
-  {
-    id: 'usr-hyperion-owner',
-    tenantId: 'tenant-hyperion',
-    name: 'Dr. Vikram Joshi',
-    email: 'vikram.j@hyperionbio.com',
-    avatar: 'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=150&auto=format&fit=crop&q=80',
-    role: 'company_owner',
-    title: 'Principal Scientific Officer',
-    department: 'Executive Leadership',
-    employeeCode: 'HYP-001',
-    phone: '+91 99100 55667',
-    joinDate: '2024-01-05',
-    salaryBase: 310000,
-    leaveBalances: { paid: 30, sick: 12, casual: 6, unpaid: 0 },
-    status: 'active'
-  },
-  {
-    id: 'usr-hyperion-hr',
-    tenantId: 'tenant-hyperion',
-    name: 'Pooja Iyer',
-    email: 'pooja.i@hyperionbio.com',
-    avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-    role: 'hr_admin',
-    title: 'HR Director - Clinical Trials',
-    department: 'Human Resources',
-    employeeCode: 'HYP-015',
-    phone: '+91 99101 22334',
-    joinDate: '2024-03-12',
-    salaryBase: 140000,
-    leaveBalances: { paid: 22, sick: 8, casual: 5, unpaid: 0 },
-    status: 'active'
-  },
-  {
-    id: 'usr-hyperion-bio',
-    tenantId: 'tenant-hyperion',
-    name: 'Aditya Sen',
-    email: 'aditya.s@hyperionbio.com',
-    avatar: 'https://images.unsplash.com/photo-1522075469751-3a6694fb2f61?w=150&auto=format&fit=crop&q=80',
-    role: 'employee',
-    title: 'Senior Clinical Bioinformatician',
-    department: 'BioInformatics',
-    employeeCode: 'HYP-044',
-    phone: '+91 99102 99887',
-    joinDate: '2024-06-20',
-    salaryBase: 120000,
-    leaveBalances: { paid: 16, sick: 6, casual: 2, unpaid: 0 },
-    status: 'active'
   }
 ];
 
-export const INITIAL_ATTENDANCE: AttendanceRecord[] = [
-  {
-    id: 'att-1',
-    tenantId: 'tenant-acme',
-    employeeId: 'usr-emp-1',
-    employeeName: 'Maya Lin',
-    department: 'Design',
-    date: '2026-11-11',
-    checkIn: '09:02 AM',
-    checkOut: null,
-    status: 'present',
-    workHours: 5.5,
-    location: 'Headquarters - Floor 4',
-    ipAddress: '198.51.100.24'
-  },
-  {
-    id: 'att-2',
-    tenantId: 'tenant-acme',
-    employeeId: 'usr-lead-1',
-    employeeName: 'Tariq Al-Mansoor',
-    department: 'Engineering',
-    date: '2026-11-11',
-    checkIn: '08:45 AM',
-    checkOut: null,
-    status: 'present',
-    workHours: 5.8,
-    location: 'Remote (Verified VPN)',
-    ipAddress: '203.0.113.88'
-  },
-  {
-    id: 'att-3',
-    tenantId: 'tenant-acme',
-    employeeId: 'usr-mgr-1',
-    employeeName: 'Rachel K. Albright',
-    department: 'Engineering',
-    date: '2026-11-11',
-    checkIn: '08:55 AM',
-    checkOut: null,
-    status: 'present',
-    workHours: 5.7,
-    location: 'Headquarters - Executive Wing',
-    ipAddress: '198.51.100.12'
-  },
-  {
-    id: 'att-4',
-    tenantId: 'tenant-acme',
-    employeeId: 'usr-emp-2',
-    employeeName: 'Carlos Mendez',
-    department: 'Engineering',
-    date: '2026-11-11',
-    checkIn: '09:48 AM',
-    checkOut: null,
-    status: 'late',
-    workHours: 4.8,
-    location: 'Headquarters - Lab B',
-    ipAddress: '198.51.100.35',
-    correctionRequested: true,
-    correctionReason: 'Metro signal failure delayed arrival by 30 mins',
-    correctionStatus: 'pending'
-  },
-  {
-    id: 'att-5',
-    tenantId: 'tenant-acme',
-    employeeId: 'usr-emp-3',
-    employeeName: 'Aisha Patel',
-    department: 'Marketing',
-    date: '2026-11-11',
-    checkIn: '-',
-    checkOut: null,
-    status: 'on_leave',
-    workHours: 0,
-    location: 'N/A',
-    ipAddress: '-'
-  },
-  {
-    id: 'att-6',
-    tenantId: 'tenant-acme',
-    employeeId: 'usr-hr-1',
-    employeeName: 'Sophia Reynolds',
-    department: 'Human Resources',
-    date: '2026-11-11',
-    checkIn: '08:50 AM',
-    checkOut: null,
-    status: 'present',
-    workHours: 5.8,
-    location: 'Headquarters - Floor 3',
-    ipAddress: '198.51.100.18'
-  },
-  // Globex Robotics Isolated Attendance
-  {
-    id: 'att-glb-1',
-    tenantId: 'tenant-globex',
-    employeeId: 'usr-globex-eng',
-    employeeName: 'Rohan Desai',
-    department: 'Engineering',
-    date: '2026-11-11',
-    checkIn: '09:15 AM',
-    checkOut: null,
-    status: 'present',
-    workHours: 5.2,
-    location: 'Pune Robotics Lab - Bay 2',
-    ipAddress: '103.21.244.12'
-  },
-  {
-    id: 'att-glb-2',
-    tenantId: 'tenant-globex',
-    employeeId: 'usr-globex-tech',
-    employeeName: 'Priya Nair',
-    department: 'Hardware R&D',
-    date: '2026-11-11',
-    checkIn: '08:58 AM',
-    checkOut: null,
-    status: 'present',
-    workHours: 5.5,
-    location: 'Pune Robotics Lab - Cleanroom',
-    ipAddress: '103.21.244.15'
-  },
-  // Hyperion BioPharma Isolated Attendance
-  {
-    id: 'att-hyp-1',
-    tenantId: 'tenant-hyperion',
-    employeeId: 'usr-hyperion-bio',
-    employeeName: 'Aditya Sen',
-    department: 'BioInformatics',
-    date: '2026-11-11',
-    checkIn: '09:05 AM',
-    checkOut: null,
-    status: 'present',
-    workHours: 5.4,
-    location: 'Hyderabad Genome Center',
-    ipAddress: '182.72.10.45'
-  }
-];
+// Clean dynamic dataset - no dummy attendance punches
+export const INITIAL_ATTENDANCE: AttendanceRecord[] = [];
 
-export const INITIAL_LEAVES: LeaveRequest[] = [
-  {
-    id: 'lv-101',
-    tenantId: 'tenant-acme',
-    employeeId: 'usr-emp-1',
-    employeeName: 'Maya Lin',
-    department: 'Design',
-    leaveType: 'Paid Annual',
-    startDate: '2026-11-20',
-    endDate: '2026-11-23',
-    days: 4,
-    reason: 'Family wedding and travel commitment',
-    status: 'pending',
-    appliedOn: '2026-11-09',
-    approverId: 'usr-mgr-1',
-    approverName: 'Rachel K. Albright'
-  },
-  {
-    id: 'lv-102',
-    tenantId: 'tenant-acme',
-    employeeId: 'usr-emp-3',
-    employeeName: 'Aisha Patel',
-    department: 'Marketing',
-    leaveType: 'Casual',
-    startDate: '2026-11-10',
-    endDate: '2026-11-12',
-    days: 3,
-    reason: 'Personal urgent family work',
-    status: 'approved',
-    appliedOn: '2026-11-05',
-    approverId: 'usr-hr-1',
-    approverName: 'Sophia Reynolds',
-    approvalNotes: 'Approved. Marketing campaign sync handed to lead.'
-  },
-  {
-    id: 'lv-103',
-    tenantId: 'tenant-acme',
-    employeeId: 'usr-emp-2',
-    employeeName: 'Carlos Mendez',
-    department: 'Engineering',
-    leaveType: 'Sick Leave',
-    startDate: '2026-10-18',
-    endDate: '2026-10-19',
-    days: 2,
-    reason: 'Fever and physician-advised rest',
-    status: 'approved',
-    appliedOn: '2026-10-18',
-    approverId: 'usr-mgr-1',
-    approverName: 'Rachel K. Albright',
-    approvalNotes: 'Rest well Carlos.'
-  }
-];
+// Clean dynamic dataset - no dummy leaves
+export const INITIAL_LEAVES: LeaveRequest[] = [];
 
+// Clean initial cycles for dynamic processing
 export const INITIAL_PAYROLL_CYCLES: PayrollCycle[] = [
   {
     id: 'cycle-nov-2026',
@@ -621,27 +167,12 @@ export const INITIAL_PAYROLL_CYCLES: PayrollCycle[] = [
     periodStart: '2026-11-01',
     periodEnd: '2026-11-30',
     status: 'draft',
-    totalGross: 1354000,
-    totalDeductions: 243720,
-    totalNet: 1110280,
-    employeeCount: 10,
-    warningsCount: 2
+    totalGross: 0,
+    totalDeductions: 0,
+    totalNet: 0,
+    employeeCount: 0,
+    warningsCount: 0
   },
-  {
-    id: 'cycle-oct-2026',
-    tenantId: 'tenant-acme',
-    month: 'October 2026',
-    periodStart: '2026-10-01',
-    periodEnd: '2026-10-31',
-    status: 'published',
-    totalGross: 1332000,
-    totalDeductions: 239760,
-    totalNet: 1092240,
-    employeeCount: 10,
-    warningsCount: 0,
-    processedAt: '2026-10-30 18:24'
-  },
-  // Globex Robotics Isolated Payroll
   {
     id: 'cycle-glb-nov-2026',
     tenantId: 'tenant-globex',
@@ -649,424 +180,91 @@ export const INITIAL_PAYROLL_CYCLES: PayrollCycle[] = [
     periodStart: '2026-11-01',
     periodEnd: '2026-11-30',
     status: 'draft',
-    totalGross: 675000,
-    totalDeductions: 121500,
-    totalNet: 553500,
-    employeeCount: 4,
+    totalGross: 0,
+    totalDeductions: 0,
+    totalNet: 0,
+    employeeCount: 0,
     warningsCount: 0
   },
-  // Hyperion BioPharma Isolated Payroll
   {
     id: 'cycle-hyp-nov-2026',
     tenantId: 'tenant-hyperion',
     month: 'November 2026',
     periodStart: '2026-11-01',
     periodEnd: '2026-11-30',
-    status: 'validated',
-    totalGross: 570000,
-    totalDeductions: 102600,
-    totalNet: 467400,
-    employeeCount: 3,
-    warningsCount: 1
+    status: 'draft',
+    totalGross: 0,
+    totalDeductions: 0,
+    totalNet: 0,
+    employeeCount: 0,
+    warningsCount: 0
   }
 ];
 
-export const INITIAL_PAYSLIPS: PayslipItem[] = [
-  {
-    id: 'slip-1',
-    tenantId: 'tenant-acme',
-    payrollCycleId: 'cycle-nov-2026',
-    employeeId: 'usr-emp-1',
-    employeeName: 'Maya Lin',
-    employeeCode: 'ACM-088',
-    department: 'Design',
-    designation: 'Senior Product Designer',
-    bankAccountMasked: '•••• •••• 4912',
-    panMasked: 'ABCPL•••4K',
-    workingDays: 22,
-    paidDays: 22,
-    unpaidDays: 0,
-    overtimeHours: 4,
-    basicSalary: 5200,
-    hra: 2600,
-    specialAllowance: 1500,
-    bonus: 500,
-    grossEarnings: 9800,
-    providentFund: 624,
-    taxDeducted: 980,
-    medicalInsurance: 160,
-    totalDeductions: 1764,
-    netPayable: 8036,
-    status: 'reviewed',
-    warnings: []
-  },
-  {
-    id: 'att-slip-2',
-    tenantId: 'tenant-acme',
-    payrollCycleId: 'cycle-nov-2026',
-    employeeId: 'usr-emp-2',
-    employeeName: 'Carlos Mendez',
-    employeeCode: 'ACM-092',
-    department: 'Engineering',
-    designation: 'DevOps Engineer',
-    bankAccountMasked: '•••• •••• 8109',
-    panMasked: 'DEFCM•••9J',
-    workingDays: 22,
-    paidDays: 21.5,
-    unpaidDays: 0.5,
-    overtimeHours: 2,
-    basicSalary: 5500,
-    hra: 2750,
-    specialAllowance: 1650,
-    bonus: 500,
-    grossEarnings: 10400,
-    providentFund: 660,
-    taxDeducted: 1040,
-    medicalInsurance: 160,
-    totalDeductions: 1860,
-    netPayable: 8540,
-    status: 'reviewed',
-    warnings: ['Pending late attendance regularization request on Nov 11']
-  },
-  {
-    id: 'slip-3',
-    tenantId: 'tenant-acme',
-    payrollCycleId: 'cycle-nov-2026',
-    employeeId: 'usr-lead-1',
-    employeeName: 'Tariq Al-Mansoor',
-    employeeCode: 'ACM-045',
-    department: 'Engineering',
-    designation: 'Staff Frontend Lead',
-    bankAccountMasked: '•••• •••• 7733',
-    panMasked: 'GHJTM•••2M',
-    workingDays: 22,
-    paidDays: 22,
-    unpaidDays: 0,
-    overtimeHours: 0,
-    basicSalary: 7300,
-    hra: 3650,
-    specialAllowance: 2250,
-    bonus: 600,
-    grossEarnings: 13800,
-    providentFund: 876,
-    taxDeducted: 1518,
-    medicalInsurance: 180,
-    totalDeductions: 2574,
-    netPayable: 11226,
-    status: 'reviewed',
-    warnings: []
-  }
-];
+// Clean dynamic dataset - payslips are generated from real onboarded employees
+export const INITIAL_PAYSLIPS: PayslipItem[] = [];
 
-export const INITIAL_JOBS: JobOpening[] = [
-  // Acme Cloud Technologies Requisitions
-  {
-    id: 'job-1',
-    tenantId: 'tenant-acme',
-    title: 'Senior Distributed Systems Engineer',
-    department: 'Engineering',
-    location: 'Bengaluru, India / Hybrid',
-    type: 'Full-time',
-    applicantsCount: 34,
-    status: 'published',
-    postedDate: '2026-10-15',
-    salaryRange: '₹28 LPA - ₹38 LPA'
-  },
-  {
-    id: 'job-2',
-    tenantId: 'tenant-acme',
-    title: 'Enterprise Customer Success Director',
-    department: 'Customer Experience',
-    location: 'Mumbai, India / Hybrid',
-    type: 'Hybrid',
-    applicantsCount: 19,
-    status: 'published',
-    postedDate: '2026-10-22',
-    salaryRange: '₹22 LPA - ₹30 LPA'
-  },
-  {
-    id: 'job-3',
-    tenantId: 'tenant-acme',
-    title: 'Senior Product Marketing Lead',
-    department: 'Marketing',
-    location: 'Remote (India)',
-    type: 'Remote',
-    applicantsCount: 28,
-    status: 'published',
-    postedDate: '2026-11-01',
-    salaryRange: '₹18 LPA - ₹24 LPA'
-  },
-  // Globex Robotics Corp Isolated Requisitions
-  {
-    id: 'job-glb-1',
-    tenantId: 'tenant-globex',
-    title: 'Autonomous Robotics Firmware Engineer',
-    department: 'Hardware R&D',
-    location: 'Pune, India / On-site',
-    type: 'Full-time',
-    applicantsCount: 16,
-    status: 'published',
-    postedDate: '2026-11-02',
-    salaryRange: '₹20 LPA - ₹32 LPA'
-  },
-  {
-    id: 'job-glb-2',
-    tenantId: 'tenant-globex',
-    title: 'Computer Vision AI Specialist',
-    department: 'Engineering',
-    location: 'Bengaluru, India / Hybrid',
-    type: 'Full-time',
-    applicantsCount: 22,
-    status: 'published',
-    postedDate: '2026-11-05',
-    salaryRange: '₹25 LPA - ₹40 LPA'
-  },
-  // Hyperion BioPharma Isolated Requisitions
-  {
-    id: 'job-hyp-1',
-    tenantId: 'tenant-hyperion',
-    title: 'Principal Clinical Data Scientist',
-    department: 'BioInformatics',
-    location: 'Hyderabad, India / Hybrid',
-    type: 'Full-time',
-    applicantsCount: 11,
-    status: 'published',
-    postedDate: '2026-11-04',
-    salaryRange: '₹30 LPA - ₹45 LPA'
-  }
-];
+// Clean dynamic dataset - no dummy jobs
+export const INITIAL_JOBS: JobOpening[] = [];
 
-export const INITIAL_CANDIDATES: Candidate[] = [
-  // Acme Candidates
-  {
-    id: 'cand-1',
-    tenantId: 'tenant-acme',
-    jobId: 'job-1',
-    jobTitle: 'Senior Distributed Systems Engineer',
-    name: 'Sergei Voronov',
-    email: 'sergei.v@example.com',
-    phone: '+91 98112 33445',
-    stage: 'Technical',
-    rating: 5,
-    experienceYears: 8,
-    appliedDate: '2026-10-28',
-    resumeUrl: 'sergei_voronov_resume.pdf'
-  },
-  {
-    id: 'cand-2',
-    tenantId: 'tenant-acme',
-    jobId: 'job-1',
-    jobTitle: 'Senior Distributed Systems Engineer',
-    name: 'Chloe Dupont',
-    email: 'c.dupont@example.org',
-    phone: '+91 98223 44556',
-    stage: 'Offered',
-    rating: 5,
-    experienceYears: 7,
-    appliedDate: '2026-10-20',
-    resumeUrl: 'chloe_dupont_cv.pdf'
-  },
-  {
-    id: 'cand-3',
-    tenantId: 'tenant-acme',
-    jobId: 'job-2',
-    jobTitle: 'Enterprise Customer Success Director',
-    name: 'Marcus Brody',
-    email: 'm.brody@example.com',
-    phone: '+91 98334 55667',
-    stage: 'HR Interview',
-    rating: 4,
-    experienceYears: 10,
-    appliedDate: '2026-11-03',
-    resumeUrl: 'marcus_brody_resume.pdf'
-  },
-  // Globex Candidates
-  {
-    id: 'cand-glb-1',
-    tenantId: 'tenant-globex',
-    jobId: 'job-glb-1',
-    jobTitle: 'Autonomous Robotics Firmware Engineer',
-    name: 'Tarun Mehra',
-    email: 'tarun.m@roboticsmail.in',
-    phone: '+91 98445 66778',
-    stage: 'Screening',
-    rating: 4,
-    experienceYears: 5,
-    appliedDate: '2026-11-06',
-    resumeUrl: 'tarun_mehra_cv.pdf'
-  },
-  {
-    id: 'cand-glb-2',
-    tenantId: 'tenant-globex',
-    jobId: 'job-glb-2',
-    jobTitle: 'Computer Vision AI Specialist',
-    name: 'Deepika S.',
-    email: 'deepika.s@aimail.in',
-    phone: '+91 98556 77889',
-    stage: 'Technical',
-    rating: 5,
-    experienceYears: 6,
-    appliedDate: '2026-11-07',
-    resumeUrl: 'deepika_vision_resume.pdf'
-  },
-  // Hyperion Candidates
-  {
-    id: 'cand-hyp-1',
-    tenantId: 'tenant-hyperion',
-    jobId: 'job-hyp-1',
-    jobTitle: 'Principal Clinical Data Scientist',
-    name: 'Dr. Neha Kulkarni',
-    email: 'neha.k@bioresearch.org',
-    phone: '+91 98667 88990',
-    stage: 'HR Interview',
-    rating: 5,
-    experienceYears: 9,
-    appliedDate: '2026-11-05',
-    resumeUrl: 'neha_kulkarni_phd.pdf'
-  }
-];
+// Clean dynamic dataset - no dummy candidates
+export const INITIAL_CANDIDATES: Candidate[] = [];
 
-export const INITIAL_EXPENSES: ExpenseClaim[] = [
-  {
-    id: 'exp-1',
-    tenantId: 'tenant-acme',
-    employeeId: 'usr-emp-1',
-    employeeName: 'Maya Lin',
-    department: 'Design',
-    category: 'Software & Tools',
-    amount: 144,
-    merchant: 'Figma Annual Design Token plugin',
-    date: '2026-11-04',
-    status: 'pending',
-    description: 'Annual license for design systems plugin'
-  },
-  {
-    id: 'exp-2',
-    tenantId: 'tenant-acme',
-    employeeId: 'usr-lead-1',
-    employeeName: 'Tariq Al-Mansoor',
-    department: 'Engineering',
-    category: 'Travel',
-    amount: 480,
-    merchant: 'Delta Airlines - Tech Summit',
-    date: '2026-10-29',
-    status: 'approved',
-    description: 'Round-trip flight to React Global Summit'
-  }
-];
+// Clean dynamic dataset - no dummy expense claims
+export const INITIAL_EXPENSES: ExpenseClaim[] = [];
 
 export const INITIAL_AUDIT_LOGS: AuditLog[] = [
   {
     id: 'aud-1',
     tenantId: 'tenant-acme',
-    actorName: 'David Chen, CPA',
-    actorRole: 'Payroll Admin',
-    action: 'PAYROLL_VALIDATION_TRIGGERED',
-    resource: 'Cycle Nov 2026 (10 employees checked)',
-    ipAddress: '198.51.100.14',
-    timestamp: '2026-11-11 09:15:22',
-    severity: 'medium'
+    actorName: 'Elena Vance (Application Owner)',
+    actorRole: 'Application Owner',
+    action: 'PLATFORM_GOVERNANCE_INITIALIZED',
+    resource: 'Acme Cloud Technologies Tenant Partition',
+    ipAddress: '198.51.100.1',
+    timestamp: '2026-11-12 08:30:00',
+    severity: 'low'
   },
   {
     id: 'aud-2',
     tenantId: 'tenant-acme',
-    actorName: 'Rachel K. Albright',
-    actorRole: 'Manager',
-    action: 'LEAVE_APPROVAL_GRANTED',
-    resource: 'Leave #lv-103 (Carlos Mendez)',
-    ipAddress: '198.51.100.12',
-    timestamp: '2026-10-18 10:04:12',
-    severity: 'low'
+    actorName: 'Elena Vance (Application Owner)',
+    actorRole: 'Application Owner',
+    action: 'COMPANY_SUPER_ADMIN_APPOINTED',
+    resource: 'Vikram Malhotra appointed as Acme Super Admin',
+    ipAddress: '198.51.100.1',
+    timestamp: '2026-11-12 08:35:12',
+    severity: 'high'
   },
   {
     id: 'aud-3',
-    tenantId: 'tenant-acme',
-    actorName: 'Sophia Reynolds',
-    actorRole: 'HR Admin',
-    action: 'SALARY_STRUCTURE_MODIFIED',
-    resource: 'Employee Code ACM-092 Base Adjusted',
-    ipAddress: '198.51.100.18',
-    timestamp: '2026-10-12 14:32:00',
+    tenantId: 'tenant-globex',
+    actorName: 'Elena Vance (Application Owner)',
+    actorRole: 'Application Owner',
+    action: 'COMPANY_SUPER_ADMIN_APPOINTED',
+    resource: 'Sunita Sharma appointed as Globex Super Admin',
+    ipAddress: '198.51.100.1',
+    timestamp: '2026-11-12 08:36:00',
     severity: 'high'
   },
   {
     id: 'aud-4',
-    tenantId: 'tenant-acme',
-    actorName: 'System Security Daemon',
-    actorRole: 'Security Bot',
-    action: 'MFA_CHALLENGE_VERIFIED',
-    resource: 'User usr-super-1 logged in from authorized subnet',
+    tenantId: 'tenant-hyperion',
+    actorName: 'Elena Vance (Application Owner)',
+    actorRole: 'Application Owner',
+    action: 'COMPANY_SUPER_ADMIN_APPOINTED',
+    resource: 'Dr. Arjun Nambiar appointed as Hyperion Super Admin',
     ipAddress: '198.51.100.1',
-    timestamp: '2026-11-11 08:30:11',
-    severity: 'low'
+    timestamp: '2026-11-12 08:37:00',
+    severity: 'high'
   }
 ];
 
-export const INITIAL_ASSETS: CompanyAsset[] = [
-  {
-    id: 'ast-1',
-    tenantId: 'tenant-acme',
-    name: 'MacBook Pro 16" M3 Max 64GB',
-    serialNumber: 'C02-K9812-NFLW',
-    type: 'Laptop',
-    assignedTo: 'usr-emp-1',
-    assignedToName: 'Maya Lin',
-    status: 'allocated'
-  },
-  {
-    id: 'ast-2',
-    tenantId: 'tenant-acme',
-    name: 'Dell UltraSharp 32" 4K USB-C Monitor',
-    serialNumber: 'DL-8821-4K',
-    type: 'Monitor',
-    assignedTo: 'usr-emp-1',
-    assignedToName: 'Maya Lin',
-    status: 'allocated'
-  },
-  {
-    id: 'ast-3',
-    tenantId: 'tenant-acme',
-    name: 'MacBook Pro 14" M3 Pro 36GB',
-    serialNumber: 'C02-L4420-NFLW',
-    type: 'Laptop',
-    assignedTo: 'usr-lead-1',
-    assignedToName: 'Tariq Al-Mansoor',
-    status: 'allocated'
-  },
-  {
-    id: 'ast-4',
-    tenantId: 'tenant-acme',
-    name: 'ThinkPad X1 Carbon Gen 12',
-    serialNumber: 'TP-9943-GEN12',
-    type: 'Laptop',
-    status: 'available'
-  }
-];
+// Clean dynamic dataset - no dummy assets
+export const INITIAL_ASSETS: CompanyAsset[] = [];
 
-export const INITIAL_HELPDESK: HelpdeskTicket[] = [
-  {
-    id: 'tkt-1',
-    tenantId: 'tenant-acme',
-    employeeId: 'usr-emp-1',
-    employeeName: 'Maya Lin',
-    category: 'Payroll Query',
-    subject: 'Tax exemption certificate update for 2026',
-    status: 'in_progress',
-    priority: 'medium',
-    createdAt: '2026-11-08'
-  },
-  {
-    id: 'tkt-2',
-    tenantId: 'tenant-acme',
-    employeeId: 'usr-emp-2',
-    employeeName: 'Carlos Mendez',
-    category: 'IT Support',
-    subject: 'Request for secondary YubiKey 5C NFC backup',
-    status: 'open',
-    priority: 'high',
-    createdAt: '2026-11-10'
-  }
-];
+// Clean dynamic dataset - no dummy tickets
+export const INITIAL_HELPDESK: HelpdeskTicket[] = [];
 
 export const INITIAL_SAAS_BILLINGS: SaaSCompanyBilling[] = [
   {
@@ -1301,105 +499,150 @@ export const INITIAL_NOTIFICATIONS: AppNotification[] = [
   {
     id: 'notif-acme-1',
     tenantId: 'tenant-acme',
-    title: 'Acme Cloud: November 2026 payroll validation completed (₹14,92,000 net)',
-    category: 'payroll',
-    time: '12m ago',
+    title: 'Acme Cloud: Platform workspace & biometric shift rules activated',
+    description: 'Statutory compliance check and AES-256 tenant data isolation configured.',
+    category: 'security',
+    time: '10m ago',
     read: false,
-    priority: 'urgent'
+    priority: 'urgent',
+    targetView: 'dashboard'
   },
   {
     id: 'notif-acme-2',
     tenantId: 'tenant-acme',
-    title: 'Maya Lin applied for 4 days Paid Vacation (Engineering)',
-    category: 'leave',
-    time: '45m ago',
-    read: false
+    title: 'Vikram Malhotra appointed as Company Super Admin for Acme Cloud',
+    description: 'Executive governance delegation granted by Application Owner Elena Vance.',
+    category: 'announcement',
+    time: '35m ago',
+    read: false,
+    priority: 'urgent',
+    targetView: 'employees'
   },
   {
     id: 'notif-acme-3',
     tenantId: 'tenant-acme',
-    title: 'Carlos Mendez submitted biometric regularization (Late Check-in)',
-    category: 'attendance',
+    title: 'November 2026 payroll ledger initialized for Acme Cloud',
+    description: 'Ready to calculate and disburse digital payslips upon onboarding employees.',
+    category: 'payroll',
     time: '2h ago',
-    read: false
-  },
-  {
-    id: 'notif-acme-4',
-    tenantId: 'tenant-acme',
-    title: 'Candidate Sergei Voronov advanced to Senior Backend Tech Round',
-    category: 'recruitment',
-    time: '4h ago',
-    read: true
+    read: true,
+    targetView: 'payroll'
   },
 
   // Globex Robotics Corp (tenant-globex)
   {
     id: 'notif-globex-1',
     tenantId: 'tenant-globex',
-    title: 'Globex Robotics: 3 new applicants for Robotics Firmware Lead (₹25 LPA - ₹40 LPA)',
-    category: 'recruitment',
-    time: '8m ago',
+    title: 'Globex Robotics: Organization workspace and shift rules configured',
+    description: 'Pune Robotics Center geo-fence perimeters verified.',
+    category: 'security',
+    time: '15m ago',
     read: false,
-    priority: 'urgent'
+    priority: 'urgent',
+    targetView: 'attendance'
   },
   {
     id: 'notif-globex-2',
     tenantId: 'tenant-globex',
-    title: 'Elena Rostova punched in from Pune Robotics Center (Geo-verified)',
-    category: 'attendance',
-    time: '25m ago',
-    read: false
+    title: 'Sunita Sharma appointed as Company Super Admin for Globex Robotics',
+    description: 'Executive governance delegation granted by Application Owner Elena Vance.',
+    category: 'announcement',
+    time: '45m ago',
+    read: false,
+    targetView: 'employees'
   },
   {
     id: 'notif-globex-3',
     tenantId: 'tenant-globex',
-    title: 'October 2026 NEFT direct bank batch processed (₹5,53,500 total)',
+    title: 'Automated statutory TDS and PF ledger active for Globex Robotics',
+    description: 'NEFT corporate direct deposit batch export ready for processing.',
     category: 'payroll',
     time: '3h ago',
-    read: true
-  },
-  {
-    id: 'notif-globex-4',
-    tenantId: 'tenant-globex',
-    title: 'Quarterly hardware security audit compliance cleared',
-    category: 'security',
-    time: '1d ago',
-    read: true
+    read: true,
+    targetView: 'payroll'
   },
 
   // Hyperion BioPharma Labs (tenant-hyperion)
   {
     id: 'notif-hyperion-1',
     tenantId: 'tenant-hyperion',
-    title: 'Hyperion BioPharma: Dr. Aris Thorne shortlisted for Clinical Data Scientist',
-    category: 'recruitment',
-    time: '15m ago',
+    title: 'Hyperion BioPharma: Clinical operations workspace active',
+    description: 'Hyderabad Bio-Informatics Genome Center security protocol initialized.',
+    category: 'security',
+    time: '20m ago',
     read: false,
-    priority: 'urgent'
+    priority: 'urgent',
+    targetView: 'dashboard'
   },
   {
     id: 'notif-hyperion-2',
     tenantId: 'tenant-hyperion',
-    title: 'Marcus Vance applied for Medical Conference Leave (3 days)',
-    category: 'leave',
+    title: 'Dr. Arjun Nambiar appointed as Company Super Admin for Hyperion',
+    description: 'Executive governance delegation granted by Application Owner Elena Vance.',
+    category: 'announcement',
     time: '1h ago',
-    read: false
+    read: false,
+    targetView: 'employees'
   },
   {
     id: 'notif-hyperion-3',
     tenantId: 'tenant-hyperion',
-    title: 'Hyperion statutory PF & ESI filing batch validated (₹4,67,400 net)',
-    category: 'payroll',
-    time: '5h ago',
-    read: true
-  },
-  {
-    id: 'notif-hyperion-4',
-    tenantId: 'tenant-hyperion',
-    title: 'Bio-lab shift regularization approved by Laboratory Director',
-    category: 'attendance',
-    time: '1d ago',
-    read: true
+    title: 'Clinical research talent acquisition pipeline enabled',
+    description: 'Open requisitions and candidate evaluation matrix configured.',
+    category: 'recruitment',
+    time: '4h ago',
+    read: true,
+    targetView: 'recruitment'
   }
 ];
+
+export interface OfficeLocation {
+  tenantId: string;
+  name: string;
+  campus: string;
+  address: string;
+  city: string;
+  lat: number;
+  lng: number;
+  allowedRadiusMeters: number;
+  authorizedSubnet: string;
+}
+
+export const TENANT_OFFICE_LOCATIONS: Record<string, OfficeLocation> = {
+  'tenant-acme': {
+    tenantId: 'tenant-acme',
+    name: 'Acme Cloud Global Headquarters',
+    campus: 'Floor 4, Embassy Tech Village, Outer Ring Road',
+    address: 'Devarabeesanahalli, Bellandur',
+    city: 'Bengaluru, Karnataka 560103',
+    lat: 12.9260,
+    lng: 77.6762,
+    allowedRadiusMeters: 300,
+    authorizedSubnet: '198.51.100.0/24'
+  },
+  'tenant-globex': {
+    tenantId: 'tenant-globex',
+    name: 'Globex Robotics R&D Campus',
+    campus: 'Bay 2, Rajiv Gandhi Infotech Park',
+    address: 'Phase 2, Hinjawadi',
+    city: 'Pune, Maharashtra 411057',
+    lat: 18.5913,
+    lng: 73.7389,
+    allowedRadiusMeters: 250,
+    authorizedSubnet: '103.21.244.0/24'
+  },
+  'tenant-hyperion': {
+    tenantId: 'tenant-hyperion',
+    name: 'Hyperion Bio-Informatics Genome Center',
+    campus: 'Genome Valley Life Sciences Park, Plot 14',
+    address: 'Turkapally, Shamirpet',
+    city: 'Hyderabad, Telangana 500078',
+    lat: 17.6521,
+    lng: 78.6015,
+    allowedRadiusMeters: 350,
+    authorizedSubnet: '182.72.10.0/24'
+  }
+};
+
+
 

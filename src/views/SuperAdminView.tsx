@@ -139,7 +139,7 @@ export const SuperAdminView: React.FC = () => {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white p-4 rounded-xl border border-slate-200 text-xs">
           <p className="text-slate-400 font-semibold uppercase">Total Monthly Recurring (MRR)</p>
-          <p className="text-2xl font-bold text-[#14213D] mt-1">${totalMRR.toLocaleString()}</p>
+          <p className="text-2xl font-bold text-[#14213D] mt-1">₹{(totalMRR * 85).toLocaleString('en-IN')}</p>
           <p className="text-[11px] text-emerald-600 font-medium mt-0.5">+18.4% growth vs last quarter</p>
         </div>
 

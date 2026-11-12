@@ -25,15 +25,21 @@ export const OperationsView: React.FC = () => {
     tickets, 
     addTicket, 
     currentUser, 
+    currentTenant,
     showToast 
   } = useApp();
 
   const [showExpenseModal, setShowExpenseModal] = useState(false);
   const [showTicketModal, setShowTicketModal] = useState(false);
 
+  // Strict tenant data isolation
+  const tenantExpenses = expenses.filter(e => e.tenantId === currentTenant.id);
+  const tenantAssets = assets.filter(a => a.tenantId === currentTenant.id);
+  const tenantTickets = tickets.filter(t => t.tenantId === currentTenant.id);
+
   // Expense form state
   const [expCategory, setExpCategory] = useState<ExpenseClaim['category']>('Travel');
-  const [expAmount, setExpAmount] = useState('85');
+  const [expAmount, setExpAmount] = useState('3500');
   const [expMerchant, setExpMerchant] = useState('');
   const [expDesc, setExpDesc] = useState('');
 
@@ -42,7 +48,7 @@ export const OperationsView: React.FC = () => {
   const [tktSubject, setTktSubject] = useState('');
   const [tktPriority, setTktPriority] = useState<HelpdeskTicket['priority']>('medium');
 
-  const isFinanceOrHR = currentUser.role === 'payroll_admin' || currentUser.role === 'hr_admin' || currentUser.role === 'company_owner' || currentUser.role === 'super_admin';
+  const isFinanceOrHR = currentUser.role === 'payroll_admin' || currentUser.role === 'hr_admin' || currentUser.role === 'company_owner' || currentUser.role === 'super_admin' || currentUser.role === 'tenant_super_admin';
 
   const handleExpenseSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -90,14 +96,14 @@ export const OperationsView: React.FC = () => {
             <div className="bg-white p-4 rounded-xl border border-slate-200 text-xs">
               <span className="text-slate-400 font-semibold uppercase">Pending Claims</span>
               <p className="text-xl font-bold text-amber-600 mt-1">
-                ${expenses.filter(e => e.status === 'pending').reduce((s, e) => s + e.amount, 0).toLocaleString()}
+                ₹{tenantExpenses.filter(e => e.status === 'pending').reduce((s, e) => s + e.amount, 0).toLocaleString('en-IN')}
               </p>
               <p className="text-[11px] text-slate-400 mt-0.5">Awaiting manager sign-off</p>
             </div>
             <div className="bg-white p-4 rounded-xl border border-slate-200 text-xs">
               <span className="text-slate-400 font-semibold uppercase">Reimbursed This Quarter</span>
               <p className="text-xl font-bold text-emerald-600 mt-1">
-                ${expenses.filter(e => e.status === 'approved').reduce((s, e) => s + e.amount, 0).toLocaleString()}
+                ₹{tenantExpenses.filter(e => e.status === 'approved').reduce((s, e) => s + e.amount, 0).toLocaleString('en-IN')}
               </p>
               <p className="text-[11px] text-slate-400 mt-0.5">Processed through payroll ACH</p>
             </div>
@@ -118,49 +124,58 @@ export const OperationsView: React.FC = () => {
                     <th className="py-3 px-4">Category</th>
                     <th className="py-3 px-4">Merchant & Description</th>
                     <th className="py-3 px-4">Date</th>
-                    <th className="py-3 px-4">Amount ($)</th>
+                    <th className="py-3 px-4">Amount (₹)</th>
                     <th className="py-3 px-4">Status</th>
                     {isFinanceOrHR && <th className="py-3 px-4 text-right">Approval</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-slate-700">
-                  {expenses.map(exp => (
-                    <tr key={exp.id} className="hover:bg-slate-50/70">
-                      <td className="py-3 px-4 font-bold text-slate-900">{exp.employeeName}</td>
-                      <td className="py-3 px-4">
-                        <span className="bg-slate-100 text-slate-700 px-2 py-0.5 rounded text-[10px] font-semibold">
-                          {exp.category}
-                        </span>
+                  {tenantExpenses.length === 0 ? (
+                    <tr>
+                      <td colSpan={isFinanceOrHR ? 7 : 6} className="py-10 text-center text-slate-400">
+                        <p className="font-semibold text-slate-600">No expense claims submitted for {currentTenant.name}.</p>
+                        <p className="text-[11px] text-slate-400 mt-1">Click "Claim Expense" above to dynamically record business receipts.</p>
                       </td>
-                      <td className="py-3 px-4">
-                        <p className="font-semibold text-slate-800">{exp.merchant}</p>
-                        <p className="text-[11px] text-slate-500">{exp.description}</p>
-                      </td>
-                      <td className="py-3 px-4 text-slate-500 font-mono text-[11px]">{exp.date}</td>
-                      <td className="py-3 px-4 font-bold text-slate-900">${exp.amount}</td>
-                      <td className="py-3 px-4">
-                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                          exp.status === 'approved' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'
-                        }`}>
-                          {exp.status.toUpperCase()}
-                        </span>
-                      </td>
-                      {isFinanceOrHR && (
-                        <td className="py-3 px-4 text-right">
-                          {exp.status === 'pending' ? (
-                            <button
-                              onClick={() => approveExpense(exp.id)}
-                              className="px-2.5 py-1 text-[11px] font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded transition-colors"
-                            >
-                              Approve
-                            </button>
-                          ) : (
-                            <span className="text-[11px] text-slate-400">Approved</span>
-                          )}
-                        </td>
-                      )}
                     </tr>
-                  ))}
+                  ) : (
+                    tenantExpenses.map(exp => (
+                      <tr key={exp.id} className="hover:bg-slate-50/70">
+                        <td className="py-3 px-4 font-bold text-slate-900">{exp.employeeName}</td>
+                        <td className="py-3 px-4">
+                          <span className="bg-slate-100 text-slate-700 px-2 py-0.5 rounded text-[10px] font-semibold">
+                            {exp.category}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4">
+                          <p className="font-semibold text-slate-800">{exp.merchant}</p>
+                          <p className="text-[11px] text-slate-500">{exp.description}</p>
+                        </td>
+                        <td className="py-3 px-4 text-slate-500 font-mono text-[11px]">{exp.date}</td>
+                        <td className="py-3 px-4 font-bold text-slate-900">₹{exp.amount.toLocaleString('en-IN')}</td>
+                        <td className="py-3 px-4">
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                            exp.status === 'approved' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'
+                          }`}>
+                            {exp.status.toUpperCase()}
+                          </span>
+                        </td>
+                        {isFinanceOrHR && (
+                          <td className="py-3 px-4 text-right">
+                            {exp.status === 'pending' ? (
+                              <button
+                                onClick={() => approveExpense(exp.id)}
+                                className="px-2.5 py-1 text-[11px] font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded transition-colors"
+                              >
+                                Approve
+                              </button>
+                            ) : (
+                              <span className="text-[11px] text-slate-400">Approved</span>
+                            )}
+                          </td>
+                        )}
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>
@@ -191,30 +206,38 @@ export const OperationsView: React.FC = () => {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-            {assets.map(ast => (
-              <div key={ast.id} className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-bold uppercase tracking-wider bg-slate-100 text-slate-700 px-2 py-0.5 rounded">
-                    {ast.type}
-                  </span>
-                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${
-                    ast.status === 'allocated' ? 'bg-emerald-50 text-emerald-700' : 'bg-blue-50 text-blue-700'
-                  }`}>
-                    {ast.status.toUpperCase()}
-                  </span>
-                </div>
-
-                <div>
-                  <h3 className="text-xs font-bold text-slate-900">{ast.name}</h3>
-                  <p className="text-[11px] font-mono text-slate-400 mt-0.5">SN: {ast.serialNumber}</p>
-                </div>
-
-                <div className="pt-2 border-t border-slate-100 text-xs">
-                  <p className="text-[10px] text-slate-400 uppercase font-semibold">Assigned Custodian</p>
-                  <p className="font-semibold text-slate-800">{ast.assignedToName || 'In IT Stockroom'}</p>
-                </div>
+            {tenantAssets.length === 0 ? (
+              <div className="col-span-full py-12 text-center bg-white rounded-xl border border-slate-200 p-6">
+                <Laptop size={28} className="mx-auto text-slate-300 mb-2" />
+                <p className="text-xs font-bold text-slate-700">No hardware assets registered for {currentTenant.name}</p>
+                <p className="text-[11px] text-slate-400 mt-0.5">Click "Register Hardware" above to dynamically catalog laptops or monitors.</p>
               </div>
-            ))}
+            ) : (
+              tenantAssets.map(ast => (
+                <div key={ast.id} className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-bold uppercase tracking-wider bg-slate-100 text-slate-700 px-2 py-0.5 rounded">
+                      {ast.type}
+                    </span>
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${
+                      ast.status === 'allocated' ? 'bg-emerald-50 text-emerald-700' : 'bg-blue-50 text-blue-700'
+                    }`}>
+                      {ast.status.toUpperCase()}
+                    </span>
+                  </div>
+
+                  <div>
+                    <h3 className="text-xs font-bold text-slate-900">{ast.name}</h3>
+                    <p className="text-[11px] font-mono text-slate-400 mt-0.5">SN: {ast.serialNumber}</p>
+                  </div>
+
+                  <div className="pt-2 border-t border-slate-100 text-xs">
+                    <p className="text-[10px] text-slate-400 uppercase font-semibold">Assigned Custodian</p>
+                    <p className="font-semibold text-slate-800">{ast.assignedToName || 'In IT Stockroom'}</p>
+                  </div>
+                </div>
+              ))
+            )}
           </div>
         </div>
       )}
@@ -255,30 +278,39 @@ export const OperationsView: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-slate-700">
-                  {tickets.map(tkt => (
-                    <tr key={tkt.id} className="hover:bg-slate-50/70">
-                      <td className="py-3 px-4 font-semibold text-slate-900">{tkt.employeeName}</td>
-                      <td className="py-3 px-4 font-medium text-slate-800">{tkt.subject}</td>
-                      <td className="py-3 px-4">
-                        <span className="bg-blue-50 text-[#4361EE] px-2 py-0.5 rounded text-[10px] font-semibold">
-                          {tkt.category}
-                        </span>
+                  {tenantTickets.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="py-10 text-center text-slate-400">
+                        <p className="font-semibold text-slate-600">No support tickets currently open for {currentTenant.name}.</p>
+                        <p className="text-[11px] text-slate-400 mt-1">Click "Raise Ticket" above to submit a query to HR or IT.</p>
                       </td>
-                      <td className="py-3 px-4">
-                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                          tkt.priority === 'high' ? 'bg-rose-100 text-rose-800' : 'bg-slate-100 text-slate-700'
-                        }`}>
-                          {tkt.priority.toUpperCase()}
-                        </span>
-                      </td>
-                      <td className="py-3 px-4">
-                        <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-bold">
-                          {tkt.status.replace('_', ' ').toUpperCase()}
-                        </span>
-                      </td>
-                      <td className="py-3 px-4 text-slate-400 font-mono text-[11px]">{tkt.createdAt}</td>
                     </tr>
-                  ))}
+                  ) : (
+                    tenantTickets.map(tkt => (
+                      <tr key={tkt.id} className="hover:bg-slate-50/70">
+                        <td className="py-3 px-4 font-semibold text-slate-900">{tkt.employeeName}</td>
+                        <td className="py-3 px-4 font-medium text-slate-800">{tkt.subject}</td>
+                        <td className="py-3 px-4">
+                          <span className="bg-blue-50 text-[#4361EE] px-2 py-0.5 rounded text-[10px] font-semibold">
+                            {tkt.category}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4">
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                            tkt.priority === 'high' ? 'bg-rose-100 text-rose-800' : 'bg-slate-100 text-slate-700'
+                          }`}>
+                            {tkt.priority.toUpperCase()}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4">
+                          <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-bold">
+                            {tkt.status.replace('_', ' ').toUpperCase()}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 text-slate-400 font-mono text-[11px]">{tkt.createdAt}</td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>

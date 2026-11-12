@@ -19,8 +19,13 @@ import {
   LogOut,
   Calendar,
   FileText,
-  Menu
+  Menu,
+  Trash2,
+  Plus,
+  ArrowRight,
+  BellRing
 } from 'lucide-react';
+import { AppNotification } from '../types';
 
 export const TopNavbar: React.FC = () => {
   const { 
@@ -34,11 +39,16 @@ export const TopNavbar: React.FC = () => {
     notificationsCount,
     clearNotifications,
     notificationsList,
+    addTenantNotification,
+    deleteTenantNotification,
+    markNotificationAsRead,
+    markAllNotificationsAsRead,
     currentView,
     setCurrentView,
     setIsBookDemoModalOpen,
     mobileMenuOpen,
     setMobileMenuOpen,
+    showToast,
     logout
   } = useApp();
 
@@ -46,12 +56,22 @@ export const TopNavbar: React.FC = () => {
   const [showTenantMenu, setShowTenantMenu] = useState(false);
   const [showNotifMenu, setShowNotifMenu] = useState(false);
 
+  // State for Add Notification modal
+  const [showAddNotifModal, setShowAddNotifModal] = useState(false);
+  const [notifTitle, setNotifTitle] = useState('');
+  const [notifDesc, setNotifDesc] = useState('');
+  const [notifCategory, setNotifCategory] = useState<AppNotification['category']>('announcement');
+  const [notifTargetView, setNotifTargetView] = useState<string>('dashboard');
+  const [notifPriority, setNotifPriority] = useState<'normal' | 'urgent'>('normal');
+  const [notifTenantId, setNotifTenantId] = useState<string>(currentTenant.id);
+
   const roles: Array<{ role: UserRole; label: string; badge: string; desc: string }> = [
-    { role: 'super_admin', label: 'SaaS Super Admin', badge: 'Cloud Ops', desc: 'Platform billing, all tenants, zero employee PII' },
-    { role: 'company_owner', label: 'Company Owner / Exec', badge: 'Executive', desc: 'High-level business reports, executive control' },
+    { role: 'super_admin', label: 'Main Super Admin (Owner)', badge: 'App Owner', desc: 'Root application owner, multi-company super admin manager' },
+    { role: 'tenant_super_admin', label: 'Company Super Admin', badge: 'Company Exec', desc: 'Supreme admin authority for this specific company workspace' },
+    { role: 'company_owner', label: 'Company Owner / Founder', badge: 'Executive', desc: 'High-level business reports, executive control' },
     { role: 'hr_admin', label: 'HR Admin (Full Access)', badge: 'Admin', desc: 'Full HR workforce, leaves, hiring & policies' },
-    { role: 'payroll_admin', label: 'Payroll Admin', badge: 'Finance', desc: 'Salary formulas, tax deductions, ACH release' },
-    { role: 'manager', label: 'Department Manager', badge: 'Team Lead', desc: 'Team attendance, approvals, reviews' },
+    { role: 'payroll_admin', label: 'Payroll Admin', badge: 'Finance', desc: 'Salary formulas, tax deductions, ACH/NEFT release' },
+    { role: 'manager', label: 'Department Manager', badge: 'Team Lead', desc: 'Team attendance, approvals, sprint reviews' },
     { role: 'team_lead', label: 'Team Leader', badge: 'Projects', desc: 'Sprint timesheets & peer reviews' },
     { role: 'employee', label: 'Employee (Self-Service)', badge: 'ESS Portal', desc: 'Clock-in/out, apply leave, payslips, claims' },
     { role: 'recruiter', label: 'Talent Recruiter', badge: 'Talent ATS', desc: 'Candidate pipelines, jobs, interview stages' }
@@ -238,7 +258,7 @@ export const TopNavbar: React.FC = () => {
           )}
         </div>
 
-        {/* Company-Isolated Notifications Popover */}
+        {/* Company-Isolated Notifications Popover with Full CRUD & Click-to-Redirect */}
         <div className="relative">
           <button
             onClick={() => {
@@ -247,17 +267,18 @@ export const TopNavbar: React.FC = () => {
               setShowTenantMenu(false);
             }}
             className="relative p-2 rounded-lg text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
-            title={`${notificationsCount} unread notifications for ${currentTenant.name}`}
+            title={`${notificationsCount} unread alerts for ${currentTenant.name}`}
           >
             <Bell size={18} />
             {notificationsCount > 0 && (
-              <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#DC2626] ring-2 ring-white"></span>
+              <span className="absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-[#DC2626] ring-2 ring-white animate-pulse" />
             )}
           </button>
 
           {showNotifMenu && (
-            <div className="fixed inset-x-3 top-16 z-50 sm:absolute sm:inset-auto sm:right-0 sm:top-full sm:mt-2 sm:w-96 bg-white rounded-2xl shadow-2xl border border-slate-200 z-50 overflow-hidden max-h-[80vh] flex flex-col">
-              <div className="p-3 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+            <div className="fixed inset-x-3 top-16 z-50 sm:absolute sm:inset-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[420px] bg-white rounded-2xl shadow-2xl border border-slate-200 z-50 overflow-hidden max-h-[85vh] flex flex-col animate-in fade-in slide-in-from-top-2">
+              {/* Header */}
+              <div className="p-3 border-b border-slate-100 flex items-center justify-between bg-slate-50/80">
                 <div>
                   <div className="flex items-center gap-1.5">
                     <span className="text-xs font-bold text-slate-800">Company Notifications</span>
@@ -265,60 +286,150 @@ export const TopNavbar: React.FC = () => {
                       {notificationsCount} New
                     </span>
                   </div>
-                  <p className="text-[10px] text-slate-500 font-medium truncate max-w-[200px]">
+                  <p className="text-[10px] text-slate-500 font-medium truncate max-w-[220px]">
                     Isolated to: <strong className="text-slate-700">{currentTenant.name}</strong>
                   </p>
                 </div>
-                <div className="flex items-center gap-2">
+
+                <div className="flex items-center gap-1.5">
+                  <button
+                    onClick={() => {
+                      setShowAddNotifModal(true);
+                      setShowNotifMenu(false);
+                    }}
+                    className="px-2 py-1 text-[11px] font-bold text-white bg-[#4361EE] hover:bg-blue-700 rounded-lg flex items-center gap-1 transition-colors cursor-pointer"
+                    title="Broadcast Alert to this Company"
+                  >
+                    <Plus size={13} />
+                    <span>Post Alert</span>
+                  </button>
+
                   {notificationsCount > 0 && (
                     <button
-                      onClick={clearNotifications}
-                      className="text-[11px] text-[#4361EE] hover:underline font-semibold cursor-pointer"
+                      onClick={() => markAllNotificationsAsRead(currentTenant.id)}
+                      className="px-2 py-1 text-[11px] text-slate-600 hover:text-[#4361EE] hover:bg-slate-100 rounded-lg font-semibold transition-colors cursor-pointer"
+                      title="Mark all as read"
                     >
-                      Mark read
+                      Read all
                     </button>
                   )}
+
                   <button
                     type="button"
                     onClick={() => setShowNotifMenu(false)}
-                    className="sm:hidden p-1.5 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 cursor-pointer"
-                    title="Close menu"
+                    className="p-1 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 cursor-pointer"
+                    title="Close"
                   >
                     <X size={16} />
                   </button>
                 </div>
               </div>
-              <div className="space-y-2 max-h-72 overflow-y-auto p-2">
+
+              {/* Notification List with Click-to-Redirect */}
+              <div className="space-y-2 max-h-80 overflow-y-auto p-2.5 divide-y divide-slate-100">
                 {notificationsList.length === 0 ? (
                   <div className="py-8 text-center text-xs text-slate-400">
-                    <p className="font-semibold text-slate-600">No active notifications</p>
-                    <p className="text-[10px] mt-0.5">All updates for {currentTenant.name} are cleared</p>
+                    <BellRing size={28} className="mx-auto text-slate-300 mb-2" />
+                    <p className="font-semibold text-slate-600">No company notifications</p>
+                    <p className="text-[10px] mt-0.5">All updates for {currentTenant.name} have been read</p>
+                    <button
+                      onClick={() => {
+                        setShowAddNotifModal(true);
+                        setShowNotifMenu(false);
+                      }}
+                      className="mt-3 inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-[#4361EE] bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors cursor-pointer"
+                    >
+                      <Plus size={13} />
+                      <span>Create First Alert</span>
+                    </button>
                   </div>
                 ) : (
                   notificationsList.map(n => (
                     <div 
                       key={n.id} 
-                      className={`p-2.5 rounded-xl text-xs transition-colors ${
-                        n.read ? 'bg-slate-50 text-slate-500 border border-slate-100' : 'bg-blue-50/70 text-slate-800 border border-blue-200 shadow-2xs'
+                      onClick={() => {
+                        markNotificationAsRead(n.id);
+                        if (n.targetView) {
+                          setCurrentView(n.targetView as any);
+                          showToast(`Redirected to ${n.targetView.replace(/_/g, ' ')} module.`);
+                        }
+                        setShowNotifMenu(false);
+                      }}
+                      className={`p-3 rounded-xl text-xs transition-all cursor-pointer group hover:border-[#4361EE]/40 border ${
+                        n.read ? 'bg-slate-50/70 text-slate-600 border-slate-100' : 'bg-blue-50/70 text-slate-900 border-blue-200/80 shadow-2xs'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-1 mb-1">
-                        <span className={`text-[9px] uppercase tracking-wider font-extrabold px-1.5 py-0.2 rounded ${
-                          n.category === 'payroll' ? 'bg-emerald-100 text-emerald-800' :
-                          n.category === 'leave' ? 'bg-amber-100 text-amber-800' :
-                          n.category === 'recruitment' ? 'bg-purple-100 text-purple-800' :
-                          n.category === 'attendance' ? 'bg-blue-100 text-blue-800' :
-                          'bg-slate-200 text-slate-700'
-                        }`}>
-                          {n.category || 'General'}
-                        </span>
-                        <span className="text-[10px] text-slate-400 font-mono">{n.time}</span>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className={`text-[9px] uppercase tracking-wider font-extrabold px-1.5 py-0.2 rounded ${
+                            n.category === 'payroll' ? 'bg-emerald-100 text-emerald-800' :
+                            n.category === 'leave' ? 'bg-amber-100 text-amber-800' :
+                            n.category === 'recruitment' ? 'bg-purple-100 text-purple-800' :
+                            n.category === 'attendance' ? 'bg-blue-100 text-blue-800' :
+                            n.category === 'security' ? 'bg-rose-100 text-rose-800' :
+                            'bg-slate-200 text-slate-700'
+                          }`}>
+                            {n.category || 'General'}
+                          </span>
+                          {n.priority === 'urgent' && (
+                            <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-rose-500 text-white animate-pulse">
+                              Urgent
+                            </span>
+                          )}
+                          {!n.read && (
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#4361EE]"></span>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-1">
+                          <span className="text-[10px] text-slate-400 font-mono">{n.time}</span>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              deleteTenantNotification(n.id);
+                            }}
+                            className="opacity-0 group-hover:opacity-100 p-1 text-slate-400 hover:text-rose-600 rounded transition-opacity cursor-pointer"
+                            title="Delete notification"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
                       </div>
-                      <p className="font-medium leading-snug">{n.title}</p>
+
+                      <p className="font-semibold leading-snug text-slate-900">{n.title}</p>
+                      {n.description && (
+                        <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">{n.description}</p>
+                      )}
+
+                      {n.targetView && (
+                        <div className="mt-2 flex items-center justify-between pt-1.5 border-t border-slate-200/50 text-[10px]">
+                          <span className="text-[#4361EE] font-semibold flex items-center gap-1">
+                            <span>Redirect to: <strong className="capitalize">{n.targetView.replace(/_/g, ' ')}</strong></span>
+                            <ArrowRight size={11} />
+                          </span>
+                          <span className="text-slate-400 text-[9px]">Click to open</span>
+                        </div>
+                      )}
                     </div>
                   ))
                 )}
               </div>
+
+              {/* Footer */}
+              {notificationsList.length > 0 && (
+                <div className="p-2 border-t border-slate-100 bg-slate-50/60 flex items-center justify-between text-[11px]">
+                  <button
+                    onClick={clearNotifications}
+                    className="text-slate-500 hover:text-rose-600 font-medium cursor-pointer"
+                  >
+                    Clear All ({currentTenant.name})
+                  </button>
+                  <span className="text-slate-400 text-[10px]">
+                    Strictly isolated per company
+                  </span>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -362,6 +473,173 @@ export const TopNavbar: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {/* Add Notification / Company Broadcast Modal */}
+      {showAddNotifModal && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
+          <form 
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!notifTitle.trim()) {
+                showToast('Please enter an alert title.');
+                return;
+              }
+              const created = addTenantNotification({
+                tenantId: notifTenantId || currentTenant.id,
+                title: notifTitle.trim(),
+                description: notifDesc.trim() || undefined,
+                category: notifCategory,
+                priority: notifPriority,
+                targetView: notifTargetView
+              });
+              const companyName = tenants.find(t => t.id === created.tenantId)?.name || currentTenant.name;
+              showToast(`Alert broadcasted to ${companyName}!`);
+              setShowAddNotifModal(false);
+              setNotifTitle('');
+              setNotifDesc('');
+            }}
+            className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100 space-y-4 animate-in fade-in zoom-in-95"
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <div className="flex items-center gap-2">
+                <div className="p-2 bg-blue-50 text-[#4361EE] rounded-xl">
+                  <BellRing size={18} />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-slate-900">Post Company Alert</h3>
+                  <p className="text-[11px] text-slate-500">Only visible to the selected organization</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAddNotifModal(false)}
+                className="text-slate-400 hover:text-slate-600 cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {/* Target Organization */}
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Target Company Workspace
+              </label>
+              {currentUser.role === 'super_admin' ? (
+                <select
+                  value={notifTenantId}
+                  onChange={(e) => setNotifTenantId(e.target.value)}
+                  className="w-full text-xs p-2.5 rounded-lg border border-slate-200 bg-blue-50/50 font-medium text-slate-800 focus:outline-none focus:border-[#4361EE]"
+                >
+                  {tenants.map(t => (
+                    <option key={t.id} value={t.id}>{t.name} ({t.id})</option>
+                  ))}
+                </select>
+              ) : (
+                <div className="p-2.5 bg-slate-100 rounded-lg text-xs font-semibold text-slate-700 flex items-center gap-2">
+                  <Building2 size={14} className="text-[#4361EE]" />
+                  <span>{currentTenant.name} (Isolated to this workspace)</span>
+                </div>
+              )}
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Notification Title</label>
+              <input
+                type="text"
+                required
+                placeholder="e.g. Q4 Townhall & Payroll Sign-off Deadline"
+                value={notifTitle}
+                onChange={(e) => setNotifTitle(e.target.value)}
+                className="w-full text-xs p-2.5 rounded-lg border border-slate-200 focus:outline-none focus:border-[#4361EE]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Detailed Description (Optional)</label>
+              <textarea
+                rows={2}
+                placeholder="e.g. Please ensure all biometric regularization requests are finalized before 5 PM IST."
+                value={notifDesc}
+                onChange={(e) => setNotifDesc(e.target.value)}
+                className="w-full text-xs p-2.5 rounded-lg border border-slate-200 focus:outline-none focus:border-[#4361EE] resize-none"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Category</label>
+                <select
+                  value={notifCategory}
+                  onChange={(e) => setNotifCategory(e.target.value as any)}
+                  className="w-full text-xs p-2.5 rounded-lg border border-slate-200 focus:outline-none focus:border-[#4361EE]"
+                >
+                  <option value="announcement">Announcement</option>
+                  <option value="payroll">Payroll Alert</option>
+                  <option value="leave">Time Off & Leave</option>
+                  <option value="attendance">Biometric Attendance</option>
+                  <option value="recruitment">Recruitment / ATS</option>
+                  <option value="security">Security & MFA</option>
+                  <option value="onboarding">Staff Onboarding</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Priority Level</label>
+                <select
+                  value={notifPriority}
+                  onChange={(e) => setNotifPriority(e.target.value as any)}
+                  className="w-full text-xs p-2.5 rounded-lg border border-slate-200 focus:outline-none focus:border-[#4361EE]"
+                >
+                  <option value="normal">Normal Priority</option>
+                  <option value="urgent">Urgent / High Priority</option>
+                </select>
+              </div>
+            </div>
+
+            {/* Click-to-Redirect Target Page */}
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Click-to-Redirect Target Page
+              </label>
+              <select
+                value={notifTargetView}
+                onChange={(e) => setNotifTargetView(e.target.value)}
+                className="w-full text-xs p-2.5 rounded-lg border border-slate-200 bg-slate-50 font-medium text-slate-800 focus:outline-none focus:border-[#4361EE]"
+              >
+                <option value="dashboard">Dashboard Overview</option>
+                <option value="leaves">Leaves & Time Off Approvals</option>
+                <option value="payroll">Payroll Engine & Disbursal</option>
+                <option value="attendance">Biometric Attendance Log</option>
+                <option value="employees">Employee Directory</option>
+                <option value="recruitment">Recruitment (ATS Pipeline)</option>
+                <option value="performance">Performance & OKRs</option>
+                <option value="expenses">Expense Reimbursements</option>
+                <option value="reports">Executive Analytics & Reports</option>
+                <option value="audit_logs">Security Audit Vault</option>
+              </select>
+              <p className="text-[10px] text-slate-400 mt-1">
+                When employees click this alert, they will be instantly redirected to this view.
+              </p>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setShowAddNotifModal(false)}
+                className="px-3.5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-lg cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="px-4 py-2 text-xs font-bold text-white bg-[#4361EE] hover:bg-blue-700 rounded-lg shadow-sm cursor-pointer"
+              >
+                Publish Alert
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </header>
   );
 };
