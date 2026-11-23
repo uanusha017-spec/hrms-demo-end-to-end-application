@@ -17,11 +17,12 @@ import {
 import { Candidate, JobOpening } from '../types';
 
 export const RecruitmentView: React.FC = () => {
-  const { jobs, candidates, addJobOpening, updateCandidateStage, currentUser, currentTenant, switchTenant, tenants, showToast } = useApp();
+  const { jobs, candidates, addJobOpening, addCandidate, updateCandidateStage, currentUser, currentTenant, switchTenant, tenants, showToast } = useApp();
 
   const [activeTab, setActiveTab] = useState<'pipeline' | 'jobs'>('pipeline');
   const [selectedJobFilter, setSelectedJobFilter] = useState('all');
   const [showAddJobModal, setShowAddJobModal] = useState(false);
+  const [showAddCandidateModal, setShowAddCandidateModal] = useState(false);
 
   // New Job state
   const [newTitle, setNewTitle] = useState('');
@@ -29,6 +30,14 @@ export const RecruitmentView: React.FC = () => {
   const [newLocation, setNewLocation] = useState('Bengaluru, India / Hybrid');
   const [newType, setNewType] = useState<JobOpening['type']>('Full-time');
   const [newSalary, setNewSalary] = useState('₹18 LPA - ₹28 LPA');
+
+  // New Candidate state
+  const [candName, setCandName] = useState('');
+  const [candEmail, setCandEmail] = useState('');
+  const [candPhone, setCandPhone] = useState('');
+  const [candJobId, setCandJobId] = useState('');
+  const [candExp, setCandExp] = useState('4');
+  const [candRating, setCandRating] = useState('4');
 
   const stages: Array<Candidate['stage']> = [
     'Applied',
@@ -71,6 +80,26 @@ export const RecruitmentView: React.FC = () => {
     showToast(`Job requisition posted for ${currentTenant.name}!`);
   };
 
+  const handleCreateCandidate = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!candName.trim() || !candEmail.trim()) return;
+    const selectedJob = tenantJobs.find(j => j.id === candJobId) || tenantJobs[0];
+    addCandidate({
+      name: candName.trim(),
+      email: candEmail.trim(),
+      phone: candPhone.trim() || '+91 98450 00000',
+      jobId: selectedJob?.id || 'general-open',
+      jobTitle: selectedJob?.title || 'General Application',
+      stage: 'Applied',
+      rating: Number(candRating) || 4,
+      experienceYears: Number(candExp) || 2
+    });
+    setShowAddCandidateModal(false);
+    setCandName('');
+    setCandEmail('');
+    setCandPhone('');
+  };
+
   return (
     <div className="space-y-6">
       {/* Top Header */}
@@ -104,6 +133,14 @@ export const RecruitmentView: React.FC = () => {
               Job Openings ({tenantJobs.length})
             </button>
           </div>
+
+          <button
+            onClick={() => setShowAddCandidateModal(true)}
+            className="px-3.5 py-2 text-xs font-semibold text-[#4361EE] bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg flex items-center gap-1.5 cursor-pointer"
+          >
+            <UserPlus size={15} />
+            <span>Add Candidate</span>
+          </button>
 
           <button
             onClick={() => setShowAddJobModal(true)}
@@ -405,6 +442,118 @@ export const RecruitmentView: React.FC = () => {
                 className="px-4 py-2 text-xs font-semibold text-white bg-[#4361EE] hover:bg-blue-700 rounded-lg shadow-sm"
               >
                 Publish Opening
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Add Candidate Modal */}
+      {showAddCandidateModal && (
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 z-50">
+          <form onSubmit={handleCreateCandidate} className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100 space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <h3 className="text-base font-bold text-slate-900">Add Candidate to {currentTenant.name}</h3>
+              <button
+                type="button"
+                onClick={() => setShowAddCandidateModal(false)}
+                className="text-slate-400 hover:text-slate-600 cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Full Name *</label>
+              <input
+                type="text"
+                required
+                placeholder="e.g. Rohan Kulkarni"
+                value={candName}
+                onChange={(e) => setCandName(e.target.value)}
+                className="w-full text-xs p-2.5 rounded-lg border border-slate-200"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Email *</label>
+                <input
+                  type="email"
+                  required
+                  placeholder="rohan@example.com"
+                  value={candEmail}
+                  onChange={(e) => setCandEmail(e.target.value)}
+                  className="w-full text-xs p-2.5 rounded-lg border border-slate-200"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Phone</label>
+                <input
+                  type="text"
+                  placeholder="+91 98450 12345"
+                  value={candPhone}
+                  onChange={(e) => setCandPhone(e.target.value)}
+                  className="w-full text-xs p-2.5 rounded-lg border border-slate-200"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Target Requisition</label>
+              <select
+                value={candJobId}
+                onChange={(e) => setCandJobId(e.target.value)}
+                className="w-full text-xs p-2.5 rounded-lg border border-slate-200"
+              >
+                {tenantJobs.length === 0 ? (
+                  <option value="">General Application</option>
+                ) : (
+                  tenantJobs.map(j => (
+                    <option key={j.id} value={j.id}>{j.title} ({j.department})</option>
+                  ))
+                )}
+              </select>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Experience (Years)</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={40}
+                  value={candExp}
+                  onChange={(e) => setCandExp(e.target.value)}
+                  className="w-full text-xs p-2.5 rounded-lg border border-slate-200"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Initial Rating (1-5)</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={5}
+                  value={candRating}
+                  onChange={(e) => setCandRating(e.target.value)}
+                  className="w-full text-xs p-2.5 rounded-lg border border-slate-200"
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setShowAddCandidateModal(false)}
+                className="px-3.5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-lg cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="px-4 py-2 text-xs font-semibold text-white bg-[#4361EE] hover:bg-blue-700 rounded-lg shadow-sm cursor-pointer"
+              >
+                Add Candidate
               </button>
             </div>
           </form>

@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import { 
   Users, 
@@ -71,10 +71,18 @@ export const EmployeesView: React.FC = () => {
 
   const departments = ['Engineering', 'Design', 'Marketing', 'Human Resources', 'Finance & Payroll', 'Executive Leadership', 'Hardware R&D'];
 
+  // Reset department filter and search when switching companies
+  useEffect(() => {
+    setSelectedDept('all');
+    setSearch('');
+  }, [currentTenant.id]);
+
   // Multi-tenant isolation: filter employees belonging to the active company workspace
-  // When Super Admin is viewing, show active tenant employees or all if needed
-  const tenantUsers = users.filter(u => 
-    currentUser.role === 'super_admin' ? (u.tenantId === currentTenant.id || !u.tenantId) : (u.tenantId === currentTenant.id)
+  const tenantUsers = users.filter(u => u.tenantId === currentTenant.id);
+
+  // Dynamically combine standard departments with any custom departments in this company
+  const dynamicDepartments = Array.from(
+    new Set([...departments, ...tenantUsers.map(u => u.department).filter(Boolean)])
   );
 
   const filteredUsers = tenantUsers.filter(u => {
@@ -100,7 +108,54 @@ export const EmployeesView: React.FC = () => {
     setShowAddModal(true);
   };
 
-  const handleImageFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  // Compress uploaded photo (including large mobile camera photos) to <=256x256 JPEG (~25KB)
+  // so it always fits safely inside Firestore 1 MiB document limits and syncs instantaneously across all devices
+  const compressAvatarImage = (file: File): Promise<string> => {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        const rawDataUrl = event.target?.result as string;
+        if (!rawDataUrl) {
+          reject(new Error('Could not read file'));
+          return;
+        }
+        const img = new Image();
+        img.onload = () => {
+          const maxSize = 256;
+          let width = img.width;
+          let height = img.height;
+          if (width > height) {
+            if (width > maxSize) {
+              height = Math.round((height * maxSize) / width);
+              width = maxSize;
+            }
+          } else {
+            if (height > maxSize) {
+              width = Math.round((width * maxSize) / height);
+              height = maxSize;
+            }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            resolve(rawDataUrl);
+            return;
+          }
+          ctx.drawImage(img, 0, 0, width, height);
+          const compressed = canvas.toDataURL('image/jpeg', 0.78);
+          resolve(compressed);
+        };
+        img.onerror = () => resolve(rawDataUrl);
+        img.src = rawDataUrl;
+      };
+      reader.onerror = () => reject(new Error('Failed to read image file'));
+      reader.readAsDataURL(file);
+    });
+  };
+
+  const handleImageFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -109,27 +164,22 @@ export const EmployeesView: React.FC = () => {
       return;
     }
 
-    if (file.size > 5 * 1024 * 1024) {
-      setFormError('Image size exceeds 5MB limit. Please upload a smaller photo.');
+    if (file.size > 10 * 1024 * 1024) {
+      setFormError('Image size exceeds 10MB limit. Please upload a smaller photo.');
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const base64Url = event.target?.result as string;
-      if (base64Url) {
-        setNewAvatar(base64Url);
-        setFormError(null);
-        showToast('Profile photo loaded successfully!');
-      }
-    };
-    reader.onerror = () => {
+    try {
+      const compressedUrl = await compressAvatarImage(file);
+      setNewAvatar(compressedUrl);
+      setFormError(null);
+      showToast('Profile photo optimized and ready for cloud sync!');
+    } catch {
       setFormError('Failed to read image file. Please try again.');
-    };
-    reader.readAsDataURL(file);
+    }
   };
 
-  const handleUpdateExistingEmployeeAvatar = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleUpdateExistingEmployeeAvatar = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file || !selectedUser) return;
 
@@ -138,16 +188,14 @@ export const EmployeesView: React.FC = () => {
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const base64Url = event.target?.result as string;
-      if (base64Url) {
-        updateEmployee(selectedUser.id, { avatar: base64Url });
-        setSelectedUser({ ...selectedUser, avatar: base64Url });
-        showToast(`Profile photo updated for ${selectedUser.name}!`);
-      }
-    };
-    reader.readAsDataURL(file);
+    try {
+      const compressedUrl = await compressAvatarImage(file);
+      updateEmployee(selectedUser.id, { avatar: compressedUrl });
+      setSelectedUser({ ...selectedUser, avatar: compressedUrl });
+      showToast(`Profile photo permanently updated for ${selectedUser.name} across all devices!`);
+    } catch {
+      showToast('Failed to process image file. Please try again.');
+    }
   };
 
   const handleCreateEmployee = (e: React.FormEvent) => {
@@ -195,8 +243,8 @@ export const EmployeesView: React.FC = () => {
     const prefix = assignedCompany.name.slice(0, 3).toUpperCase();
     const randomCode = Math.floor(100 + Math.random() * 900);
 
-    // Call addEmployee with the uploaded or chosen profile image
-    const created = addEmployee({
+    // Call addEmployee without any undefined fields so Firestore stores it permanently across all devices
+    const payload: Omit<User, 'id'> = {
       tenantId: assignedCompany.id,
       name: trimmedName,
       email: trimmedEmail,
@@ -211,10 +259,12 @@ export const EmployeesView: React.FC = () => {
       leaveBalances: { paid: 20, sick: 10, casual: 6, unpaid: 0 },
       status: 'active',
       isAppOwner: false,
-      companySuperAdminTenantId: newRole === 'tenant_super_admin' ? assignedCompany.id : undefined
-    });
+      ...(newRole === 'tenant_super_admin' ? { companySuperAdminTenantId: assignedCompany.id } : {})
+    };
 
-    showToast(`Permanently onboarded ${created.name} (${created.employeeCode}) with profile photo!`);
+    const created = addEmployee(payload);
+
+    showToast(`Permanently onboarded ${created.name} (${created.employeeCode}) to cloud database!`);
     setShowAddModal(false);
   };
 
@@ -307,7 +357,7 @@ export const EmployeesView: React.FC = () => {
           >
             All Departments ({tenantUsers.length})
           </button>
-          {departments.map(dept => (
+          {dynamicDepartments.map(dept => (
             <button
               key={dept}
               onClick={() => setSelectedDept(dept)}

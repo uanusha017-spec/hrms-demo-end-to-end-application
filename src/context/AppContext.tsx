@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { 
   User, 
   Tenant, 
@@ -18,7 +18,8 @@ import {
   ClientDemoBooking,
   DemoBookingStatus,
   DispatchedClientEmail,
-  AppNotification
+  AppNotification,
+  PerformanceGoal
 } from '../types';
 import { 
   INITIAL_TENANTS, 
@@ -38,13 +39,35 @@ import {
   INITIAL_NOTIFICATIONS,
   TENANT_OFFICE_LOCATIONS
 } from '../data/mockData';
-import { db, testFirestoreConnection } from '../firebase';
+import {
+  db,
+  testFirestoreConnection,
+  saveDocToCloud,
+  deleteDocFromCloud,
+  sanitizeForFirestore,
+  fetchCollectionFromServer,
+  handleFirestoreError,
+  OperationType
+} from '../firebase';
+import {
+  computeTenantPayrollFromAttendanceAndLeaves,
+  extractMonthKeyFromCycle,
+  extractMonthKeyFromPayslip,
+  formatMonthKeyLabel,
+  getCurrentMonthKey,
+  getMonthPeriodBounds,
+  getMonthlyCycleId,
+  getRecentMonthKeys,
+  toStorablePayslip
+} from '../utils/payrollCalculator';
 import { 
   collection, 
   doc, 
-  setDoc, 
-  deleteDoc, 
-  onSnapshot, 
+  getDoc,
+  getDocs,
+  onSnapshot,
+  query,
+  where,
   writeBatch 
 } from 'firebase/firestore';
 
@@ -84,16 +107,17 @@ interface AppContextType {
   deleteEmployee: (employeeId: string) => boolean;
   updateEmployee: (employeeId: string, updates: Partial<User>) => void;
   assignCompanySuperAdmin: (companyId: string, userId: string) => void;
+  updateTenant: (tenantId: string, updates: Partial<Tenant>) => void;
   
   // Role switcher helper
   switchRole: (role: UserRole) => void;
   switchTenant: (tenantId: TenantId) => void;
   
-  // Attendance operations with Office Geofence verification
+  // Attendance operations with Office Geofence & Verified Remote Punch support
   attendance: AttendanceRecord[];
-  checkInCurrentEmployee: (locationVerified?: boolean, customLocationName?: string) => boolean;
-  checkOutCurrentEmployee: (locationVerified?: boolean, customLocationName?: string) => boolean;
-  requestAttendanceCorrection: (date: string, reason: string) => void;
+  checkInCurrentEmployee: (locationVerified?: boolean, customLocationName?: string, isRemotePunch?: boolean) => boolean;
+  checkOutCurrentEmployee: (locationVerified?: boolean, customLocationName?: string, isRemotePunch?: boolean) => boolean;
+  requestAttendanceCorrection: (date: string, reason: string, customLocation?: string) => void;
   approveAttendanceCorrection: (recordId: string) => void;
   
   // Leaves
@@ -107,11 +131,13 @@ interface AppContextType {
   runPayrollValidation: (cycleId: string) => void;
   approvePayrollCycle: (cycleId: string) => void;
   publishPayrollCycle: (cycleId: string) => void;
+  storeMonthlyPayslips: (monthKey: string, options?: { forceRecalculate?: boolean; silent?: boolean }) => void;
   
   // ATS Recruitment
   jobs: JobOpening[];
   candidates: Candidate[];
   addJobOpening: (job: Omit<JobOpening, 'id' | 'tenantId' | 'applicantsCount' | 'postedDate'>) => void;
+  addCandidate: (candidate: Omit<Candidate, 'id' | 'tenantId' | 'appliedDate' | 'resumeUrl'>) => void;
   updateCandidateStage: (candidateId: string, newStage: Candidate['stage']) => void;
   
   // Expenses
@@ -119,10 +145,16 @@ interface AppContextType {
   addExpense: (category: ExpenseClaim['category'], amount: number, merchant: string, description: string) => void;
   approveExpense: (id: string) => void;
   
-  // Tickets & Assets
+  // Tickets, Assets & Performance Goals
   tickets: HelpdeskTicket[];
   addTicket: (category: HelpdeskTicket['category'], subject: string, priority: HelpdeskTicket['priority']) => void;
   assets: CompanyAsset[];
+  addAsset: (asset: Omit<CompanyAsset, 'id' | 'tenantId'>) => void;
+  deleteAsset: (assetId: string) => void;
+  performanceGoals: PerformanceGoal[];
+  addPerformanceGoal: (goal: Omit<PerformanceGoal, 'id' | 'tenantId' | 'createdAt'>) => void;
+  updatePerformanceGoalProgress: (goalId: string, progress: number) => void;
+  deletePerformanceGoal: (goalId: string) => void;
   
   // SaaS Admin Data & Client Tenant Registration
   saasBillings: SaaSCompanyBilling[];
@@ -217,12 +249,35 @@ const AppContext = createContext<AppContextType | undefined>(undefined);
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [tenants, setTenants] = useState<Tenant[]>(() => {
-    const saved = localStorage.getItem('nattonflow_tenants');
-    return saved ? JSON.parse(saved) : INITIAL_TENANTS;
+    try {
+      const saved = localStorage.getItem('nattonflow_tenants');
+      return saved ? JSON.parse(saved) : INITIAL_TENANTS;
+    } catch {
+      return INITIAL_TENANTS;
+    }
   });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('nattonflow_tenants', JSON.stringify(tenants));
+    } catch (e) {
+      console.error('Failed persisting tenants to localStorage', e);
+    }
+  }, [tenants]);
   
-  const [currentTenant, setCurrentTenant] = useState<Tenant>(tenants[0]);
+  const [currentTenant, setCurrentTenant] = useState<Tenant>(() => {
+    try {
+      const savedId = localStorage.getItem('nattonflow_active_tenant_id');
+      if (savedId) {
+        const found = tenants.find(t => t.id === savedId);
+        if (found) return found;
+      }
+    } catch {}
+    return tenants[0];
+  });
   const [currentView, setCurrentView] = useState<AppView>('dashboard');
+  const [isCloudReady, setIsCloudReady] = useState<boolean>(false);
+  const lastMonthlySyncSigRef = useRef<string>('');
   
   const [users, setUsers] = useState<User[]>(() => {
     try {
@@ -384,7 +439,33 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } catch (e) {}
   }, [tickets]);
 
-  const [saasBillings, setSaasBillings] = useState<SaaSCompanyBilling[]>(INITIAL_SAAS_BILLINGS);
+  // Dynamic permanent performance OKRs / goals
+  const [performanceGoals, setPerformanceGoals] = useState<PerformanceGoal[]>(() => {
+    try {
+      const saved = localStorage.getItem('nattonflow_performance_goals_v3');
+      if (saved) return JSON.parse(saved);
+    } catch (e) {}
+    return [];
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem('nattonflow_performance_goals_v3', JSON.stringify(performanceGoals));
+    } catch (e) {}
+  }, [performanceGoals]);
+
+  const [saasBillings, setSaasBillings] = useState<SaaSCompanyBilling[]>(() => {
+    try {
+      const saved = localStorage.getItem('nattonflow_saas_billings_v3');
+      if (saved) return JSON.parse(saved);
+    } catch (e) {}
+    return INITIAL_SAAS_BILLINGS;
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem('nattonflow_saas_billings_v3', JSON.stringify(saasBillings));
+    } catch (e) {}
+  }, [saasBillings]);
+
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>(INITIAL_AUDIT_LOGS);
   
   // Default to false so on initial load the website shows the login page first as requested
@@ -454,191 +535,341 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // =========================================================================
   // REAL-TIME CLOUD FIREBASE FIRESTORE MULTI-DEVICE SYNCHRONIZATION
+  // 1. Safely migrates any pre-existing localStorage data on this device up to Firestore
+  //    (skipping explicitly deleted records via cloud tombstones) BEFORE listeners overwrite state.
+  // 2. Attaches real-time onSnapshot listeners for ALL 17 collections.
+  // 3. Re-fetches fresh server snapshots when mobile/desktop tabs return to foreground.
   // =========================================================================
-
-  // Test Firestore connectivity on boot
-  useEffect(() => {
-    testFirestoreConnection().then(ok => {
-      if (ok) {
-        console.log('Firebase Firestore connection active and verified.');
-      }
-    });
-  }, []);
-
-  // 1. Synchronize Users in real-time across all devices
   useEffect(() => {
     let isMounted = true;
-    const unsub = onSnapshot(collection(db, 'users'), async (snapshot) => {
-      if (!isMounted) return;
-      if (snapshot.empty) {
-        // Cloud collection is newly provisioned: seed initial core personas into Firestore
-        try {
-          const batch = writeBatch(db);
-          const initialSupers = INITIAL_USERS.filter(u => u.isAppOwner || u.role === 'tenant_super_admin');
-          initialSupers.forEach(u => {
-            batch.set(doc(db, 'users', u.id), u);
-          });
-          await batch.commit();
-        } catch (e) {
-          console.warn('Initial users batch seed notice:', e);
-        }
-      } else {
-        const cloudUsers: User[] = [];
-        snapshot.forEach(docSnap => {
-          cloudUsers.push(docSnap.data() as User);
-        });
-        if (cloudUsers.length > 0) {
-          setUsers(cloudUsers);
-          // Keep active currentUser reference fresh if present in cloudUsers
-          setCurrentUser(prev => {
-            const found = cloudUsers.find(u => u.id === prev.id);
-            return found || prev;
-          });
-        }
-      }
-    }, (err) => {
-      console.warn('Firestore users subscription notice:', err);
-    });
+    const unsubscribers: Array<() => void> = [];
 
-    return () => {
-      isMounted = false;
-      unsub();
+    const LEGACY_DUMMY_USER_IDS = new Set([
+      'usr-owner-1', 'usr-hr-1', 'usr-pay-1', 'usr-mgr-1', 'usr-lead-1',
+      'usr-emp-1', 'usr-rec-1', 'usr-emp-2', 'usr-emp-3', 'usr-globex-owner',
+      'usr-globex-hr', 'usr-globex-eng', 'usr-globex-tech', 'usr-hyperion-owner',
+      'usr-hyperion-hr', 'usr-hyperion-bio'
+    ]);
+
+    const readLocalArray = <T extends { id?: string }>(key: string): T[] => {
+      try {
+        const raw = localStorage.getItem(key);
+        if (!raw) return [];
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
     };
-  }, []);
 
-  // 2. Synchronize Tenants in real-time across all devices
-  useEffect(() => {
-    let isMounted = true;
-    const unsub = onSnapshot(collection(db, 'tenants'), async (snapshot) => {
+    const applyFreshServerCollections = async () => {
       if (!isMounted) return;
-      if (snapshot.empty) {
-        try {
-          const batch = writeBatch(db);
-          INITIAL_TENANTS.forEach(t => {
-            batch.set(doc(db, 'tenants', t.id), t);
-          });
-          await batch.commit();
-        } catch (e) {
-          console.warn('Tenants batch seed notice:', e);
-        }
-      } else {
-        const cloudTenants: Tenant[] = [];
-        snapshot.forEach(docSnap => {
-          cloudTenants.push(docSnap.data() as Tenant);
-        });
+      try {
+        const [
+          cloudTenants,
+          cloudUsers,
+          cloudAttendance,
+          cloudLeaves,
+          cloudCycles,
+          cloudSlips,
+          cloudJobs,
+          cloudCandidates,
+          cloudExpenses,
+          cloudTickets,
+          cloudAssets,
+          cloudGoals,
+          cloudBillings,
+          cloudEmails,
+          cloudNotifs,
+          cloudDemos,
+          cloudAudit
+        ] = await Promise.all([
+          fetchCollectionFromServer<Tenant>('tenants'),
+          fetchCollectionFromServer<User>('users'),
+          fetchCollectionFromServer<AttendanceRecord>('attendance'),
+          fetchCollectionFromServer<LeaveRequest>('leaves'),
+          fetchCollectionFromServer<PayrollCycle>('payroll_cycles'),
+          fetchCollectionFromServer<PayslipItem>('payslips'),
+          fetchCollectionFromServer<JobOpening>('jobs'),
+          fetchCollectionFromServer<Candidate>('candidates'),
+          fetchCollectionFromServer<ExpenseClaim>('expenses'),
+          fetchCollectionFromServer<HelpdeskTicket>('tickets'),
+          fetchCollectionFromServer<CompanyAsset>('assets'),
+          fetchCollectionFromServer<PerformanceGoal>('performance_goals'),
+          fetchCollectionFromServer<SaaSCompanyBilling>('saas_billings'),
+          fetchCollectionFromServer<DispatchedClientEmail>('dispatched_emails'),
+          fetchCollectionFromServer<AppNotification>('notifications'),
+          fetchCollectionFromServer<ClientDemoBooking>('demo_bookings'),
+          fetchCollectionFromServer<AuditLog>('audit_logs')
+        ]);
+
+        if (!isMounted) return;
+
         if (cloudTenants.length > 0) {
           setTenants(cloudTenants);
-          setCurrentTenant(prev => {
-            const match = cloudTenants.find(t => t.id === prev.id);
-            return match || prev;
-          });
+          setCurrentTenant(prev => cloudTenants.find(t => t.id === prev.id) || cloudTenants[0]);
         }
-      }
-    }, (err) => {
-      console.warn('Firestore tenants subscription notice:', err);
-    });
-
-    return () => {
-      isMounted = false;
-      unsub();
-    };
-  }, []);
-
-  // 3. Synchronize Attendance punches in real-time across all devices
-  useEffect(() => {
-    let isMounted = true;
-    const unsub = onSnapshot(collection(db, 'attendance'), (snapshot) => {
-      if (!isMounted) return;
-      if (!snapshot.empty) {
-        const cloudRecords: AttendanceRecord[] = [];
-        snapshot.forEach(docSnap => {
-          cloudRecords.push(docSnap.data() as AttendanceRecord);
-        });
-        setAttendance(cloudRecords);
-      }
-    }, (err) => {
-      console.warn('Firestore attendance subscription notice:', err);
-    });
-
-    return () => {
-      isMounted = false;
-      unsub();
-    };
-  }, []);
-
-  // 4. Synchronize Leaves in real-time across all devices
-  useEffect(() => {
-    let isMounted = true;
-    const unsub = onSnapshot(collection(db, 'leaves'), (snapshot) => {
-      if (!isMounted) return;
-      if (!snapshot.empty) {
-        const cloudLeaves: LeaveRequest[] = [];
-        snapshot.forEach(docSnap => {
-          cloudLeaves.push(docSnap.data() as LeaveRequest);
-        });
+        if (cloudUsers.length > 0) {
+          setUsers(cloudUsers);
+          setCurrentUser(prev => cloudUsers.find(u => u.id === prev.id) || prev);
+        }
+        setAttendance(cloudAttendance);
         setLeaves(cloudLeaves);
-      }
-    }, (err) => {
-      console.warn('Firestore leaves subscription notice:', err);
-    });
-
-    return () => {
-      isMounted = false;
-      unsub();
-    };
-  }, []);
-
-  // 5. Synchronize Company Notifications in real-time across all devices
-  useEffect(() => {
-    let isMounted = true;
-    const unsub = onSnapshot(collection(db, 'notifications'), async (snapshot) => {
-      if (!isMounted) return;
-      if (snapshot.empty) {
-        try {
-          const batch = writeBatch(db);
-          INITIAL_NOTIFICATIONS.forEach(notif => {
-            batch.set(doc(db, 'notifications', notif.id), notif);
-          });
-          await batch.commit();
-        } catch (e) {
-          console.warn('Notifications seed notice:', e);
-        }
-      } else {
-        const cloudNotifs: AppNotification[] = [];
-        snapshot.forEach(docSnap => {
-          cloudNotifs.push(docSnap.data() as AppNotification);
-        });
+        if (cloudCycles.length > 0) setPayrollCycles(cloudCycles);
+        setPayslips(cloudSlips);
+        setJobs(cloudJobs);
+        setCandidates(cloudCandidates);
+        setExpenses(cloudExpenses);
+        setTickets(cloudTickets);
+        setAssets(cloudAssets);
+        setPerformanceGoals(cloudGoals);
+        if (cloudBillings.length > 0) setSaasBillings(cloudBillings);
+        if (cloudEmails.length > 0) setDispatchedEmails(cloudEmails);
         setAllNotifications(cloudNotifs);
+        setDemoBookings(cloudDemos);
+        if (cloudAudit.length > 0) {
+          cloudAudit.sort((a, b) => (b.timestamp || '').localeCompare(a.timestamp || ''));
+          setAuditLogs(cloudAudit);
+        }
+      } catch (err) {
+        console.warn('Foreground server sync notice:', err);
       }
-    }, (err) => {
-      console.warn('Firestore notifications subscription notice:', err);
-    });
-
-    return () => {
-      isMounted = false;
-      unsub();
     };
-  }, []);
 
-  // 6. Synchronize Client Demo Bookings & Leads across all devices
-  useEffect(() => {
-    let isMounted = true;
-    const unsub = onSnapshot(collection(db, 'demo_bookings'), (snapshot) => {
+    async function bootstrapMigrateAndSubscribe() {
+      await testFirestoreConnection();
       if (!isMounted) return;
-      if (!snapshot.empty) {
-        const bookings: ClientDemoBooking[] = [];
-        snapshot.forEach(docSnap => {
-          bookings.push(docSnap.data() as ClientDemoBooking);
-        });
-        setDemoBookings(bookings);
+
+      try {
+        // 1. One-time core cloud bootstrap (never re-seeds after deletion)
+        const metaRef = doc(db, 'meta', 'bootstrap_v1');
+        const metaSnap = await getDoc(metaRef);
+        if (!metaSnap.exists() && isMounted) {
+          const batch = writeBatch(db);
+          INITIAL_TENANTS.forEach(t => {
+            batch.set(doc(db, 'tenants', t.id), sanitizeForFirestore(t));
+          });
+          const initialSupers = INITIAL_USERS.filter(u => u.isAppOwner || u.role === 'tenant_super_admin');
+          initialSupers.forEach(u => {
+            batch.set(doc(db, 'users', u.id), sanitizeForFirestore(u));
+          });
+          INITIAL_PAYROLL_CYCLES.forEach(c => {
+            batch.set(doc(db, 'payroll_cycles', c.id), sanitizeForFirestore(c));
+          });
+          INITIAL_NOTIFICATIONS.forEach(n => {
+            batch.set(doc(db, 'notifications', n.id), sanitizeForFirestore(n));
+          });
+          INITIAL_SAAS_BILLINGS.forEach(b => {
+            batch.set(doc(db, 'saas_billings', b.id), sanitizeForFirestore(b));
+          });
+          batch.set(metaRef, { initializedAt: new Date().toISOString(), version: 2 });
+          await batch.commit();
+        }
+
+        // 2. One-time safe push of any existing local-only data on THIS device up to Firestore
+        //    so everything currently showing on this device immediately syncs to ALL devices!
+        const alreadyMigrated = localStorage.getItem('nattonflow_cloud_migrated_v2') === 'true';
+        if (!alreadyMigrated && isMounted) {
+          const deletedDocs = await fetchCollectionFromServer<{ collectionName: string; docId: string }>('deleted_ids');
+          const deletedSet = new Set(deletedDocs.map(d => `${d.collectionName}__${d.docId}`));
+
+          const migrationTargets: Array<{ col: string; lsKey: string }> = [
+            { col: 'tenants', lsKey: 'nattonflow_tenants' },
+            { col: 'users', lsKey: 'nattonflow_users_v3' },
+            { col: 'attendance', lsKey: 'nattonflow_attendance_v3' },
+            { col: 'leaves', lsKey: 'nattonflow_leaves_v3' },
+            { col: 'payroll_cycles', lsKey: 'nattonflow_payroll_cycles_v3' },
+            { col: 'payslips', lsKey: 'nattonflow_payslips_v3' },
+            { col: 'jobs', lsKey: 'nattonflow_jobs_v3' },
+            { col: 'candidates', lsKey: 'nattonflow_candidates_v3' },
+            { col: 'expenses', lsKey: 'nattonflow_expenses_v3' },
+            { col: 'tickets', lsKey: 'nattonflow_tickets_v3' },
+            { col: 'assets', lsKey: 'nattonflow_assets_v3' },
+            { col: 'performance_goals', lsKey: 'nattonflow_performance_goals_v3' },
+            { col: 'saas_billings', lsKey: 'nattonflow_saas_billings_v3' },
+            { col: 'dispatched_emails', lsKey: 'nattonflow_dispatched_emails' },
+            { col: 'notifications', lsKey: 'nattonflow_notifications_v3' },
+            { col: 'demo_bookings', lsKey: 'nattonflow_demo_bookings' }
+          ];
+
+          for (const target of migrationTargets) {
+            const localItems = readLocalArray<Record<string, unknown> & { id?: string }>(target.lsKey);
+            if (localItems.length === 0) continue;
+
+            const cloudItems = await fetchCollectionFromServer<Record<string, unknown> & { id?: string }>(target.col);
+            const cloudMap = new Map(cloudItems.map(item => [item.id, item]));
+
+            for (const item of localItems) {
+              if (!item.id) continue;
+              if (deletedSet.has(`${target.col}__${item.id}`)) continue;
+              if (target.col === 'users' && LEGACY_DUMMY_USER_IDS.has(item.id)) continue;
+
+              const existingInCloud = cloudMap.get(item.id);
+              if (!existingInCloud) {
+                await saveDocToCloud(target.col, item.id, item);
+              } else if (target.col === 'tenants') {
+                // Propagate local company renames / setting edits if cloud still holds default template name
+                const defaultSeed = INITIAL_TENANTS.find(t => t.id === item.id);
+                if (
+                  defaultSeed &&
+                  existingInCloud.name === defaultSeed.name &&
+                  item.name !== defaultSeed.name
+                ) {
+                  await saveDocToCloud('tenants', item.id, item, true);
+                }
+              }
+            }
+          }
+
+          // Ensure saas_billings seeded if cloud is empty
+          const existingBillings = await fetchCollectionFromServer<SaaSCompanyBilling>('saas_billings');
+          if (existingBillings.length === 0) {
+            for (const b of INITIAL_SAAS_BILLINGS) {
+              await saveDocToCloud('saas_billings', b.id, b as unknown as Record<string, unknown>);
+            }
+          }
+
+          try {
+            localStorage.setItem('nattonflow_cloud_migrated_v2', 'true');
+          } catch {}
+        }
+      } catch (e) {
+        console.warn('Cloud bootstrap/migration notice:', e);
       }
-    }, (err) => {
-      console.warn('Firestore demo_bookings subscription notice:', err);
-    });
+
+      if (!isMounted) return;
+
+      // 3. Initial fresh server pull across all collections
+      await applyFreshServerCollections();
+      if (!isMounted) return;
+
+      // 4. Attach real-time onSnapshot listeners for ALL 17 collections
+      const subscribeCol = <T,>(
+        colName: string,
+        onData: (items: T[], fromCache: boolean) => void
+      ) => {
+        const unsub = onSnapshot(
+          collection(db, colName),
+          (snapshot) => {
+            if (!isMounted) return;
+            const list: T[] = [];
+            snapshot.forEach((docSnap) => {
+              list.push(docSnap.data() as T);
+            });
+            onData(list, snapshot.metadata.fromCache);
+          },
+          (error) => {
+            handleFirestoreError(error, OperationType.LIST, colName, false);
+          }
+        );
+        unsubscribers.push(unsub);
+      };
+
+      subscribeCol<User>('users', (cloudUsers) => {
+        if (cloudUsers.length > 0) {
+          setUsers(cloudUsers);
+          setCurrentUser(prev => cloudUsers.find(u => u.id === prev.id) || prev);
+        }
+      });
+
+      subscribeCol<Tenant>('tenants', (cloudTenants) => {
+        if (cloudTenants.length > 0) {
+          setTenants(cloudTenants);
+          setCurrentTenant(prev => cloudTenants.find(t => t.id === prev.id) || cloudTenants[0]);
+        }
+      });
+
+      subscribeCol<AttendanceRecord>('attendance', (list, fromCache) => {
+        if (list.length > 0 || !fromCache) setAttendance(list);
+      });
+
+      subscribeCol<LeaveRequest>('leaves', (list, fromCache) => {
+        if (list.length > 0 || !fromCache) setLeaves(list);
+      });
+
+      subscribeCol<AppNotification>('notifications', (list, fromCache) => {
+        if (list.length > 0 || !fromCache) setAllNotifications(list);
+      });
+
+      subscribeCol<PayrollCycle>('payroll_cycles', (list) => {
+        if (list.length > 0) setPayrollCycles(list);
+      });
+
+      subscribeCol<PayslipItem>('payslips', (list, fromCache) => {
+        if (list.length > 0 || !fromCache) setPayslips(list);
+      });
+
+      subscribeCol<JobOpening>('jobs', (list, fromCache) => {
+        if (list.length > 0 || !fromCache) setJobs(list);
+      });
+
+      subscribeCol<Candidate>('candidates', (list, fromCache) => {
+        if (list.length > 0 || !fromCache) setCandidates(list);
+      });
+
+      subscribeCol<ExpenseClaim>('expenses', (list, fromCache) => {
+        if (list.length > 0 || !fromCache) setExpenses(list);
+      });
+
+      subscribeCol<HelpdeskTicket>('tickets', (list, fromCache) => {
+        if (list.length > 0 || !fromCache) setTickets(list);
+      });
+
+      subscribeCol<CompanyAsset>('assets', (list, fromCache) => {
+        if (list.length > 0 || !fromCache) setAssets(list);
+      });
+
+      subscribeCol<PerformanceGoal>('performance_goals', (list, fromCache) => {
+        if (list.length > 0 || !fromCache) setPerformanceGoals(list);
+      });
+
+      subscribeCol<SaaSCompanyBilling>('saas_billings', (list) => {
+        if (list.length > 0) setSaasBillings(list);
+      });
+
+      subscribeCol<DispatchedClientEmail>('dispatched_emails', (list, fromCache) => {
+        if (list.length > 0 || !fromCache) setDispatchedEmails(list);
+      });
+
+      subscribeCol<ClientDemoBooking>('demo_bookings', (list, fromCache) => {
+        if (list.length > 0 || !fromCache) setDemoBookings(list);
+      });
+
+      subscribeCol<AuditLog>('audit_logs', (list) => {
+        if (list.length > 0) {
+          list.sort((a, b) => (b.timestamp || '').localeCompare(a.timestamp || ''));
+          setAuditLogs(list);
+        }
+      });
+
+      if (isMounted) {
+        setIsCloudReady(true);
+      }
+    }
+
+    bootstrapMigrateAndSubscribe();
+
+    // 5. Refresh directly from Firestore server when mobile/desktop tab returns to foreground or reconnects
+    let lastRefreshAt = 0;
+    const handleForegroundSync = () => {
+      const now = Date.now();
+      if (now - lastRefreshAt < 3000) return;
+      if (document.visibilityState === 'visible') {
+        lastRefreshAt = now;
+        applyFreshServerCollections();
+      }
+    };
+
+    window.addEventListener('focus', handleForegroundSync);
+    window.addEventListener('online', handleForegroundSync);
+    document.addEventListener('visibilitychange', handleForegroundSync);
 
     return () => {
       isMounted = false;
-      unsub();
+      unsubscribers.forEach(fn => fn());
+      window.removeEventListener('focus', handleForegroundSync);
+      window.removeEventListener('online', handleForegroundSync);
+      document.removeEventListener('visibilitychange', handleForegroundSync);
     };
   }, []);
 
@@ -650,18 +881,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const clearNotifications = () => {
     const toRemove = allNotifications.filter(n => n.tenantId === currentTenant.id);
     setAllNotifications(prev => prev.filter(n => n.tenantId !== currentTenant.id));
-    // Purge from cloud Firestore
     toRemove.forEach(n => {
-      deleteDoc(doc(db, 'notifications', n.id)).catch(err => console.warn('Failed removing notification from Firestore', err));
+      deleteDocFromCloud('notifications', n.id);
     });
     showToast(`Cleared all notifications for ${currentTenant.name}.`);
   };
 
   const markNotificationAsRead = (notificationId: string) => {
     setAllNotifications(prev => prev.map(n => n.id === notificationId ? { ...n, read: true } : n));
-    setDoc(doc(db, 'notifications', notificationId), { read: true }, { merge: true }).catch(err => {
-      console.warn('Failed marking notification read in Firestore', err);
-    });
+    saveDocToCloud('notifications', notificationId, { read: true }, true);
   };
 
   const markAllNotificationsAsRead = (targetTenantId?: string) => {
@@ -669,18 +897,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setAllNotifications(prev => prev.map(n => n.tenantId === tenantIdToClear ? { ...n, read: true } : n));
     const targetNotifs = allNotifications.filter(n => n.tenantId === tenantIdToClear);
     targetNotifs.forEach(n => {
-      setDoc(doc(db, 'notifications', n.id), { read: true }, { merge: true }).catch(err => {
-        console.warn('Failed marking notification read in Firestore', err);
-      });
+      saveDocToCloud('notifications', n.id, { read: true }, true);
     });
     showToast(`Marked all ${currentTenant.name} notifications as read.`);
   };
 
   const deleteTenantNotification = (notificationId: string) => {
     setAllNotifications(prev => prev.filter(n => n.id !== notificationId));
-    deleteDoc(doc(db, 'notifications', notificationId)).catch(err => {
-      console.warn('Failed deleting notification from Firestore', err);
-    });
+    deleteDocFromCloud('notifications', notificationId);
     showToast('Notification removed.');
   };
 
@@ -697,7 +921,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       id: `notif-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
       tenantId: targetTenantId,
       title: data.title,
-      description: data.description,
+      ...(data.description ? { description: data.description } : {}),
       time: 'Just now',
       read: false,
       category: data.category || 'announcement',
@@ -706,25 +930,55 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       createdBy: currentUser.name
     };
     setAllNotifications(prev => [newNotif, ...prev]);
-    // Persist notification to Firestore so all devices see it immediately
-    setDoc(doc(db, 'notifications', newNotif.id), newNotif).catch(err => {
-      console.warn('Failed writing notification to Firestore', err);
-    });
+    saveDocToCloud('notifications', newNotif.id, newNotif as unknown as Record<string, unknown>);
     return newNotif;
   };
 
-  // Permanent Employee CRUD operations with Real-time Cloud Persistence
+  // Update Tenant profile & security policies permanently across all devices
+  const updateTenant = (tenantId: string, updates: Partial<Tenant>) => {
+    setTenants(prev => prev.map(t => {
+      if (t.id === tenantId) {
+        const updated: Tenant = {
+          ...t,
+          ...updates,
+          securitySettings: updates.securitySettings
+            ? { ...t.securitySettings, ...updates.securitySettings }
+            : t.securitySettings
+        };
+        saveDocToCloud('tenants', tenantId, updated as unknown as Record<string, unknown>, true);
+        return updated;
+      }
+      return t;
+    }));
+    setCurrentTenant(prev => {
+      if (prev.id === tenantId) {
+        return {
+          ...prev,
+          ...updates,
+          securitySettings: updates.securitySettings
+            ? { ...prev.securitySettings, ...updates.securitySettings }
+            : prev.securitySettings
+        };
+      }
+      return prev;
+    });
+    logAction('TENANT_UPDATED', `Updated organization settings for ${updates.name || tenantId}`, 'medium');
+  };
+
+  // Permanent Employee CRUD operations with Real-time Cloud Persistence (Sanitized for Firestore)
   const addEmployee = (data: Omit<User, 'id'>): User => {
-    const newEmp: User = {
+    const newEmp: User = sanitizeForFirestore({
       ...data,
       id: `usr-emp-${Date.now()}`
-    };
+    });
     // 1. Optimistic state update for instant UI feedback
     setUsers(prev => [newEmp, ...prev]);
 
-    // 2. Permanent Cloud Firestore storage across all devices
-    setDoc(doc(db, 'users', newEmp.id), newEmp).catch(err => {
-      console.error('Failed storing employee permanently to Firestore:', err);
+    // 2. Permanent Cloud Firestore storage across all devices (mobile & desktop)
+    saveDocToCloud('users', newEmp.id, newEmp as unknown as Record<string, unknown>).then(ok => {
+      if (!ok) {
+        showToast('Warning: Cloud sync failed for new employee. Check network connection.');
+      }
     });
 
     logAction('EMPLOYEE_PERMANENTLY_ADDED', `Added ${newEmp.name} (${newEmp.employeeCode}) to company ${newEmp.tenantId}`, 'medium');
@@ -739,7 +993,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       targetView: 'employees'
     });
 
-    showToast(`Added ${newEmp.name} to permanent database! Synced across all devices.`);
+    showToast(`Added ${newEmp.name} to permanent cloud database! Synced across all devices.`);
     return newEmp;
   };
 
@@ -747,26 +1001,74 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const target = users.find(u => u.id === employeeId);
     if (!target) return false;
 
-    // Permanently remove employee and cascade to all related records
+    // Collect related records across ALL months to purge from Firestore as well
+    const empAttendanceIds = attendance.filter(a => a.employeeId === employeeId).map(a => a.id);
+    const empLeaveIds = leaves.filter(l => l.employeeId === employeeId).map(l => l.id);
+    const empPayslips = payslips.filter(p => p.employeeId === employeeId);
+    const empPayslipIds = empPayslips.map(p => p.id);
+    const affectedCycleIds = new Set(empPayslips.map(p => p.payrollCycleId));
+    const empExpenseIds = expenses.filter(e => e.employeeId === employeeId).map(e => e.id);
+    const empTicketIds = tickets.filter(t => t.employeeId === employeeId).map(t => t.id);
+
+    const remainingPayslips = payslips.filter(p => p.employeeId !== employeeId);
+
+    // Permanently remove employee and cascade to all related records in local state
     setUsers(prev => prev.filter(u => u.id !== employeeId));
     setAttendance(prev => prev.filter(a => a.employeeId !== employeeId));
     setLeaves(prev => prev.filter(l => l.employeeId !== employeeId));
-    setPayslips(prev => prev.filter(p => p.employeeId !== employeeId));
+    setPayslips(remainingPayslips);
     setExpenses(prev => prev.filter(e => e.employeeId !== employeeId));
     setTickets(prev => prev.filter(t => t.employeeId !== employeeId));
 
-    // Permanently remove from Cloud Firestore database
-    deleteDoc(doc(db, 'users', employeeId)).catch(err => {
-      console.error('Failed deleting employee from Firestore:', err);
-    });
+    // Recalculate affected monthly payroll cycle totals so deleted employee is removed cleanly
+    if (affectedCycleIds.size > 0) {
+      setPayrollCycles(prev => prev.map(cycle => {
+        if (!affectedCycleIds.has(cycle.id)) return cycle;
+        const cycleMonthKey = extractMonthKeyFromCycle(cycle);
+        const cycleSlips = remainingPayslips.filter(
+          p => p.tenantId === cycle.tenantId &&
+            (p.payrollCycleId === cycle.id || extractMonthKeyFromPayslip(p, prev) === cycleMonthKey)
+        );
+        const updated: PayrollCycle = {
+          ...cycle,
+          employeeCount: cycleSlips.length,
+          totalGross: cycleSlips.reduce((sum, s) => sum + (s.grossEarnings || 0), 0),
+          totalDeductions: cycleSlips.reduce((sum, s) => sum + (s.totalDeductions || 0), 0),
+          totalNet: cycleSlips.reduce((sum, s) => sum + (s.netPayable || 0), 0)
+        };
+        saveDocToCloud('payroll_cycles', cycle.id, updated as unknown as Record<string, unknown>, true);
+        return updated;
+      }));
+    }
 
-    logAction('EMPLOYEE_PERMANENTLY_DELETED', `Permanently deleted employee ${target.name} (${target.employeeCode}) and purged all associated records from database`, 'critical');
+    // Permanently remove employee & all stored monthly payslips from Cloud Firestore database
+    deleteDocFromCloud('users', employeeId);
+    empAttendanceIds.forEach(id => deleteDocFromCloud('attendance', id));
+    empLeaveIds.forEach(id => deleteDocFromCloud('leaves', id));
+    empPayslipIds.forEach(id => deleteDocFromCloud('payslips', id));
+    empExpenseIds.forEach(id => deleteDocFromCloud('expenses', id));
+    empTicketIds.forEach(id => deleteDocFromCloud('tickets', id));
+
+    // Sweep Firestore directly for any stored historical monthly payslips belonging to this deleted employee
+    void getDocs(query(collection(db, 'payslips'), where('employeeId', '==', employeeId)))
+      .then((snap) => {
+        snap.forEach((docSnap) => {
+          if (!empPayslipIds.includes(docSnap.id)) {
+            void deleteDocFromCloud('payslips', docSnap.id);
+          }
+        });
+      })
+      .catch(() => {
+        // Already deleted loaded payslip IDs above
+      });
+
+    logAction('EMPLOYEE_PERMANENTLY_DELETED', `Permanently deleted employee ${target.name} (${target.employeeCode}) and purged all current & historical monthly payslips from database`, 'critical');
 
     // Notify company
     addTenantNotification({
       tenantId: target.tenantId,
       title: `Employee Record Deleted: ${target.name}`,
-      description: `Staff member ${target.name} (${target.employeeCode}) was permanently removed from database.`,
+      description: `Staff member ${target.name} (${target.employeeCode}) and all stored monthly payslips were permanently removed.`,
       category: 'security',
       priority: 'urgent',
       targetView: 'employees'
@@ -774,18 +1076,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     // If deleting current user, switch to safe fallback
     if (currentUser.id === employeeId) {
-      const fallback = users.find(u => u.id !== employeeId && u.tenantId === target.tenantId) || users[0];
+      const fallback = users.find(u => u.id !== employeeId && u.tenantId === target.tenantId) || users.find(u => u.id !== employeeId);
       if (fallback) setCurrentUser(fallback);
     }
-    showToast(`Employee ${target.name} permanently deleted from database and all devices.`);
+    showToast(`Employee ${target.name} and all stored monthly payslips permanently deleted from cloud database.`);
     return true;
   };
 
   const updateEmployee = (employeeId: string, updates: Partial<User>) => {
-    setUsers(prev => prev.map(u => u.id === employeeId ? { ...u, ...updates } : u));
-    setDoc(doc(db, 'users', employeeId), updates, { merge: true }).catch(err => {
-      console.error('Failed updating employee in Firestore:', err);
-    });
+    const cleanUpdates = sanitizeForFirestore(updates);
+    setUsers(prev => prev.map(u => u.id === employeeId ? { ...u, ...cleanUpdates } : u));
+    saveDocToCloud('users', employeeId, cleanUpdates as unknown as Record<string, unknown>, true);
     logAction('EMPLOYEE_UPDATED', `Updated details for employee #${employeeId}`, 'low');
   };
 
@@ -804,9 +1105,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
       return u;
     }));
-    setDoc(doc(db, 'users', userId), updates, { merge: true }).catch(err => {
-      console.error('Failed updating Company Super Admin in Firestore:', err);
-    });
+    saveDocToCloud('users', userId, updates as unknown as Record<string, unknown>, true);
     const targetUser = users.find(u => u.id === userId);
     const targetTenant = tenants.find(t => t.id === companyId);
     logAction('COMPANY_SUPER_ADMIN_APPOINTED', `Appointed ${targetUser?.name || userId} as Company Super Admin for ${targetTenant?.name || companyId}`, 'high');
@@ -830,7 +1129,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const logAction = (action: string, resource: string, severity: AuditLog['severity'] = 'low') => {
     const newLog: AuditLog = {
-      id: `aud-${Date.now()}`,
+      id: `aud-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
       tenantId: currentTenant.id,
       actorName: currentUser.name,
       actorRole: currentUser.role.replace('_', ' ').toUpperCase(),
@@ -841,6 +1140,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       severity
     };
     setAuditLogs(prev => [newLog, ...prev]);
+    saveDocToCloud('audit_logs', newLog.id, newLog as unknown as Record<string, unknown>);
   };
 
   const switchRole = (role: UserRole) => {
@@ -932,8 +1232,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       };
 
       const template = rolePersonaTemplates[role] || rolePersonaTemplates.employee;
-      const newPersona: User = {
-        id: `usr-${role}-${Date.now()}`,
+      const sessionPersona: User = sanitizeForFirestore({
+        id: `usr-session-${role}-${currentTenant.id}`,
         tenantId: currentTenant.id,
         name: template.name || 'Corporate Team Member',
         email: template.email || `user@${tenantObj.domain}`,
@@ -948,10 +1248,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         leaveBalances: { paid: 24, sick: 12, casual: 6, unpaid: 0 },
         status: 'active',
         isAppOwner: template.isAppOwner
-      };
+      });
 
-      setUsers(prev => [newPersona, ...prev]);
-      match = newPersona;
+      // Keep role preview isolated to session without injecting dummy records into permanent DB
+      match = sessionPersona;
     }
 
     setCurrentUser(match);
@@ -988,26 +1288,35 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const target = tenants.find(t => t.id === tenantId);
     if (target) {
       setCurrentTenant(target);
+      try {
+        localStorage.setItem('nattonflow_active_tenant_id', target.id);
+      } catch {}
       logAction('TENANT_SWITCHED', `Switched active company to ${target.name}`, 'medium');
-      showToast(`Active organization set to: ${target.name}`);
+      showToast(`Active organization switched to: ${target.name}`);
     }
   };
 
-  const checkInCurrentEmployee = (locationVerified: boolean = true, customLocationName?: string): boolean => {
-    const office = TENANT_OFFICE_LOCATIONS[currentTenant.id] || {
-      tenantId: currentTenant.id,
-      name: `${currentTenant.name} Corporate Office`,
-      campus: 'Corporate Tech Campus',
-      address: 'Devarabeesanahalli',
-      city: 'Bengaluru, Karnataka',
-      lat: 12.9260,
-      lng: 77.6762,
-      allowedRadiusMeters: 300,
-      authorizedSubnet: '198.51.100.0/24'
-    };
+  const checkInCurrentEmployee = (
+    locationVerified: boolean = true,
+    customLocationName?: string,
+    isRemotePunch: boolean = false
+  ): boolean => {
+    const office = currentTenant.officeLocation
+      ? { tenantId: currentTenant.id, ...currentTenant.officeLocation }
+      : TENANT_OFFICE_LOCATIONS[currentTenant.id] || {
+          tenantId: currentTenant.id,
+          name: `${currentTenant.name} Corporate Office`,
+          campus: 'Corporate Tech Campus',
+          address: 'Devarabeesanahalli',
+          city: 'Bengaluru, Karnataka',
+          lat: 12.9260,
+          lng: 77.6762,
+          allowedRadiusMeters: 300,
+          authorizedSubnet: '198.51.100.0/24'
+        };
 
-    if (locationVerified === false) {
-      showToast(`Punch Blocked: You must be physically inside the authorized company office premises (${office.campus}, ${office.name}) to clock in.`);
+    if (locationVerified === false && !isRemotePunch) {
+      showToast(`Location Verification Required: Please verify your current location before punching in.`);
       return false;
     }
 
@@ -1015,8 +1324,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     const todayStr = now.toISOString().split('T')[0];
 
-    // Check if record exists
-    const existing = attendance.find(a => a.employeeId === currentUser.id && a.date === todayStr);
+    // Check if record already exists for today in this tenant
+    const existing = attendance.find(
+      a => a.employeeId === currentUser.id && a.tenantId === currentTenant.id && a.date === todayStr
+    );
     if (existing) {
       showToast('You are already checked in for today!');
       return false;
@@ -1033,45 +1344,59 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       date: todayStr,
       checkIn: timeStr,
       checkOut: null,
-      status: 'present',
+      status: isRemotePunch ? 'remote' : 'present',
       workHours: 0.1,
       location: locationName,
-      officeLocationVerified: true,
-      officeCampus: office.campus,
-      ipAddress: '198.51.100.22'
+      officeLocationVerified: !isRemotePunch,
+      officeCampus: isRemotePunch ? locationName : office.campus,
+      ipAddress: isRemotePunch ? 'Remote Verified IP' : office.authorizedSubnet.split('/')[0]
     };
 
     setAttendance(prev => [newRecord, ...prev]);
     // Save to Firestore so check-in is immediately synchronized to all devices
-    setDoc(doc(db, 'attendance', newRecord.id), newRecord).catch(err => {
-      console.warn('Failed saving check-in to Firestore', err);
-    });
+    saveDocToCloud('attendance', newRecord.id, newRecord as unknown as Record<string, unknown>);
 
-    logAction('EMPLOYEE_CHECKED_IN', `Check-in recorded at ${timeStr} [Office Location Verified: ${office.campus}]`, 'low');
-    addTenantNotification({
-      tenantId: currentTenant.id,
-      category: 'attendance',
-      title: `${currentUser.name} clocked in at ${timeStr} (Office Geofence Verified: ${office.campus})`
-    });
-    showToast(`Office Geofence Verified: Clocked in at ${timeStr} (${office.campus}). Have a great day!`);
+    if (isRemotePunch) {
+      logAction('EMPLOYEE_REMOTE_CHECKED_IN', `Remote check-in recorded at ${timeStr} [Verified Location: ${locationName}]`, 'low');
+      addTenantNotification({
+        tenantId: currentTenant.id,
+        category: 'attendance',
+        title: `${currentUser.name} clocked in remotely at ${timeStr} (${locationName})`
+      });
+      showToast(`Remote Check-In Recorded at ${timeStr} (${locationName}).`);
+    } else {
+      logAction('EMPLOYEE_CHECKED_IN', `Check-in recorded at ${timeStr} [Office Location Verified: ${office.campus}]`, 'low');
+      addTenantNotification({
+        tenantId: currentTenant.id,
+        category: 'attendance',
+        title: `${currentUser.name} clocked in at ${timeStr} (Office Geofence Verified: ${office.campus})`
+      });
+      showToast(`Office Geofence Verified: Clocked in at ${timeStr} (${office.campus}). Have a great day!`);
+    }
     return true;
   };
 
-  const checkOutCurrentEmployee = (locationVerified: boolean = true, customLocationName?: string): boolean => {
-    const office = TENANT_OFFICE_LOCATIONS[currentTenant.id] || {
-      tenantId: currentTenant.id,
-      name: `${currentTenant.name} Corporate Office`,
-      campus: 'Corporate Tech Campus',
-      address: 'Devarabeesanahalli',
-      city: 'Bengaluru, Karnataka',
-      lat: 12.9260,
-      lng: 77.6762,
-      allowedRadiusMeters: 300,
-      authorizedSubnet: '198.51.100.0/24'
-    };
+  const checkOutCurrentEmployee = (
+    locationVerified: boolean = true,
+    customLocationName?: string,
+    isRemotePunch: boolean = false
+  ): boolean => {
+    const office = currentTenant.officeLocation
+      ? { tenantId: currentTenant.id, ...currentTenant.officeLocation }
+      : TENANT_OFFICE_LOCATIONS[currentTenant.id] || {
+          tenantId: currentTenant.id,
+          name: `${currentTenant.name} Corporate Office`,
+          campus: 'Corporate Tech Campus',
+          address: 'Devarabeesanahalli',
+          city: 'Bengaluru, Karnataka',
+          lat: 12.9260,
+          lng: 77.6762,
+          allowedRadiusMeters: 300,
+          authorizedSubnet: '198.51.100.0/24'
+        };
 
-    if (locationVerified === false) {
-      showToast(`Punch Out Blocked: Departure attendance must be recorded within authorized company office premises (${office.campus}).`);
+    if (locationVerified === false && !isRemotePunch) {
+      showToast(`Location Verification Required: Please verify your current location before punching out.`);
       return false;
     }
 
@@ -1080,32 +1405,40 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     let found = false;
     setAttendance(prev => prev.map(rec => {
-      if (rec.employeeId === currentUser.id && (!rec.checkOut || rec.checkOut === '-')) {
+      if (rec.employeeId === currentUser.id && rec.tenantId === currentTenant.id && (!rec.checkOut || rec.checkOut === '-')) {
         found = true;
-        const updatedRec = {
+        const updatedRec: AttendanceRecord = {
           ...rec,
           checkOut: timeStr,
           workHours: Math.max(rec.workHours, 8.2),
-          officeLocationVerified: true,
-          officeCampus: office.campus
+          officeLocationVerified: isRemotePunch ? false : true,
+          officeCampus: isRemotePunch ? (customLocationName || rec.officeCampus || rec.location) : office.campus
         };
-        // Persist checkout update to Firestore
-        setDoc(doc(db, 'attendance', rec.id), updatedRec, { merge: true }).catch(err => {
-          console.warn('Failed saving checkout to Firestore', err);
-        });
+        saveDocToCloud('attendance', rec.id, updatedRec as unknown as Record<string, unknown>, true);
         return updatedRec;
       }
       return rec;
     }));
 
     if (found) {
-      logAction('EMPLOYEE_CHECKED_OUT', `Check-out recorded at ${timeStr} [Office Location Verified: ${office.campus}]`, 'low');
-      addTenantNotification({
-        tenantId: currentTenant.id,
-        category: 'attendance',
-        title: `${currentUser.name} clocked out at ${timeStr} (Office Verified: ${office.campus})`
-      });
-      showToast(`Office Geofence Verified: Checked out successfully at ${timeStr}!`);
+      if (isRemotePunch) {
+        const locLabel = customLocationName || 'Verified Remote Location';
+        logAction('EMPLOYEE_REMOTE_CHECKED_OUT', `Remote check-out recorded at ${timeStr} [${locLabel}]`, 'low');
+        addTenantNotification({
+          tenantId: currentTenant.id,
+          category: 'attendance',
+          title: `${currentUser.name} clocked out remotely at ${timeStr} (${locLabel})`
+        });
+        showToast(`Remote Check-Out Recorded at ${timeStr}!`);
+      } else {
+        logAction('EMPLOYEE_CHECKED_OUT', `Check-out recorded at ${timeStr} [Office Location Verified: ${office.campus}]`, 'low');
+        addTenantNotification({
+          tenantId: currentTenant.id,
+          category: 'attendance',
+          title: `${currentUser.name} clocked out at ${timeStr} (Office Verified: ${office.campus})`
+        });
+        showToast(`Office Geofence Verified: Checked out successfully at ${timeStr}!`);
+      }
       return true;
     } else {
       showToast('No active check-in session found for checkout.');
@@ -1113,27 +1446,53 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
-  const requestAttendanceCorrection = (date: string, reason: string) => {
-    setAttendance(prev => prev.map(rec => {
-      if (rec.employeeId === currentUser.id && (rec.date === date || !date)) {
-        const updated = {
-          ...rec,
-          correctionRequested: true,
-          correctionReason: reason,
-          correctionStatus: 'pending' as const
-        };
-        setDoc(doc(db, 'attendance', rec.id), updated, { merge: true }).catch(err => {
-          console.warn('Failed saving attendance correction to Firestore', err);
-        });
-        return updated;
-      }
-      return rec;
-    }));
-    logAction('ATTENDANCE_CORRECTION_REQUESTED', `Date: ${date}, Reason: ${reason}`, 'low');
+  const requestAttendanceCorrection = (date: string, reason: string, customLocation?: string) => {
+    const targetDate = date || new Date().toISOString().split('T')[0];
+    const existing = attendance.find(
+      rec => rec.employeeId === currentUser.id && rec.tenantId === currentTenant.id && rec.date === targetDate
+    );
+
+    if (existing) {
+      const updated: AttendanceRecord = {
+        ...existing,
+        correctionRequested: true,
+        correctionReason: reason,
+        correctionStatus: 'pending',
+        ...(customLocation ? { location: customLocation } : {})
+      };
+      setAttendance(prev => prev.map(rec => rec.id === existing.id ? updated : rec));
+      saveDocToCloud('attendance', existing.id, updated as unknown as Record<string, unknown>, true);
+    } else {
+      const now = new Date();
+      const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const newRecord: AttendanceRecord = {
+        id: `att-reg-${Date.now()}`,
+        tenantId: currentTenant.id,
+        employeeId: currentUser.id,
+        employeeName: currentUser.name,
+        department: currentUser.department,
+        date: targetDate,
+        checkIn: timeStr,
+        checkOut: null,
+        status: 'remote',
+        workHours: 0,
+        location: customLocation || 'Remote / Off-Site (Pending Manager Approval)',
+        officeLocationVerified: false,
+        officeCampus: customLocation || 'Remote Location',
+        ipAddress: '198.51.100.22',
+        correctionRequested: true,
+        correctionReason: reason,
+        correctionStatus: 'pending'
+      };
+      setAttendance(prev => [newRecord, ...prev]);
+      saveDocToCloud('attendance', newRecord.id, newRecord as unknown as Record<string, unknown>);
+    }
+
+    logAction('ATTENDANCE_CORRECTION_REQUESTED', `Date: ${targetDate}, Location: ${customLocation || 'Standard'}, Reason: ${reason}`, 'low');
     addTenantNotification({
       tenantId: currentTenant.id,
       category: 'attendance',
-      title: `${currentUser.name} submitted attendance regularization request (${date || 'Today'})`
+      title: `${currentUser.name} submitted attendance regularization request (${targetDate})`
     });
     showToast('Attendance regularization request submitted to your reporting manager.');
   };
@@ -1146,9 +1505,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           status: 'present' as const,
           correctionStatus: 'approved' as const
         };
-        setDoc(doc(db, 'attendance', rec.id), updated, { merge: true }).catch(err => {
-          console.warn('Failed approving attendance in Firestore', err);
-        });
+        saveDocToCloud('attendance', rec.id, updated as unknown as Record<string, unknown>, true);
         return updated;
       }
       return rec;
@@ -1187,10 +1544,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
 
     setLeaves(prev => [newLeave, ...prev]);
-    // Persist to Firestore across all devices
-    setDoc(doc(db, 'leaves', newLeave.id), newLeave).catch(err => {
-      console.warn('Failed saving leave to Firestore', err);
-    });
+    saveDocToCloud('leaves', newLeave.id, newLeave as unknown as Record<string, unknown>);
 
     logAction('LEAVE_APPLICATION_SUBMITTED', `${days} days ${leaveType} (${startDate} to ${endDate})`, 'low');
     addTenantNotification({
@@ -1209,9 +1563,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           status,
           approvalNotes: notes || (status === 'approved' ? 'Approved by Manager' : 'Declined due to coverage constraints')
         };
-        setDoc(doc(db, 'leaves', leaveId), updated, { merge: true }).catch(err => {
-          console.warn('Failed updating leave in Firestore', err);
-        });
+        saveDocToCloud('leaves', leaveId, updated as unknown as Record<string, unknown>, true);
         return updated;
       }
       return lv;
@@ -1225,136 +1577,259 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     showToast(`Leave request ${status} successfully.`);
   };
 
-  const runPayrollValidation = (cycleId: string) => {
-    const tenantEmps = users.filter(u => u.tenantId === currentTenant.id && !u.isAppOwner);
-    const empsToPay = tenantEmps.length > 0 ? tenantEmps : users.filter(u => u.tenantId === currentTenant.id);
+  // Permanently store monthly payslips & cycle in Firestore for a specific month ("YYYY-MM").
+  // Previous months are never overwritten once stored unless forceRecalculate is explicitly requested.
+  const storeMonthlyPayslips = (
+    monthKey: string,
+    options?: { forceRecalculate?: boolean; silent?: boolean }
+  ) => {
+    const currentMonthKey = getCurrentMonthKey();
+    const isPresentMonth = monthKey === currentMonthKey;
+    const isPastMonth = monthKey < currentMonthKey;
+    const forceRecalculate = Boolean(options?.forceRecalculate);
+    const silent = Boolean(options?.silent);
 
-    let cycleGross = 0;
-    let cycleDeductions = 0;
-    let cycleNet = 0;
+    const existingCycle = payrollCycles.find(
+      c => c.tenantId === currentTenant.id && extractMonthKeyFromCycle(c) === monthKey
+    );
+    const cycleId = existingCycle?.id || getMonthlyCycleId(currentTenant.id, monthKey);
+    const monthLabel = formatMonthKeyLabel(monthKey);
+    const { periodStart, periodEnd } = getMonthPeriodBounds(monthKey);
 
-    const generatedSlips: PayslipItem[] = empsToPay.map((emp, idx) => {
-      const base = emp.salaryBase || 75000;
-      const hra = Math.round(base * 0.4);
-      const specialAllowance = Math.round(base * 0.2);
-      const bonus = 5000;
-      const gross = base + hra + specialAllowance + bonus;
-      const pf = Math.round(base * 0.12);
-      const tax = Math.round(gross * 0.1);
-      const med = 1500;
-      const deductions = pf + tax + med;
-      const net = gross - deductions;
+    const existingMonthSlips = payslips.filter(
+      p => p.tenantId === currentTenant.id && extractMonthKeyFromPayslip(p, payrollCycles) === monthKey
+    );
+    const existingByEmpId = new Map(existingMonthSlips.map(s => [s.employeeId, s]));
 
-      cycleGross += gross;
-      cycleDeductions += deductions;
-      cycleNet += net;
-
-      return {
-        id: `slip-${cycleId}-${emp.id}`,
-        tenantId: currentTenant.id,
-        payrollCycleId: cycleId,
-        employeeId: emp.id,
-        employeeName: emp.name,
-        employeeCode: emp.employeeCode || `EMP-${idx + 101}`,
-        department: emp.department || 'Operations',
-        designation: emp.title || 'Staff Member',
-        bankAccountMasked: `•••• •••• ${Math.floor(1000 + Math.random() * 9000)}`,
-        panMasked: `ABCDE${Math.floor(1000 + Math.random() * 9000)}F`,
-        workingDays: 22,
-        paidDays: 22,
-        unpaidDays: 0,
-        overtimeHours: 0,
-        basicSalary: base,
-        hra,
-        specialAllowance,
-        bonus,
-        grossEarnings: gross,
-        providentFund: pf,
-        taxDeducted: tax,
-        medicalInsurance: med,
-        totalDeductions: deductions,
-        netPayable: net,
-        status: 'reviewed',
-        warnings: []
-      };
-    });
-
-    setPayslips(prev => {
-      const others = prev.filter(p => p.payrollCycleId !== cycleId || p.tenantId !== currentTenant.id);
-      return [...others, ...generatedSlips];
-    });
-
-    setPayrollCycles(prev => prev.map(cycle => {
-      if (cycle.id === cycleId) {
-        return {
-          ...cycle,
-          status: 'validated',
-          employeeCount: empsToPay.length,
-          totalGross: cycleGross,
-          totalDeductions: cycleDeductions,
-          totalNet: cycleNet,
-          warningsCount: 0
-        };
-      }
-      return cycle;
-    }));
-
-    logAction('PAYROLL_VALIDATION_COMPLETED', `Engine validated payroll for ${empsToPay.length} employees in ${currentTenant.name}. Total: ₹${cycleNet.toLocaleString('en-IN')}`, 'medium');
-    addTenantNotification({
+    const computed = computeTenantPayrollFromAttendanceAndLeaves({
       tenantId: currentTenant.id,
-      category: 'payroll',
-      title: `Payroll checks passed for ${empsToPay.length} staff members (₹${cycleNet.toLocaleString('en-IN')} net)`
+      cycleId,
+      monthKey,
+      cycleStatus: isPastMonth || existingCycle?.status === 'published' ? 'published' : 'approved',
+      users,
+      attendance,
+      leaves
     });
-    showToast(`Automated payroll verified for ${empsToPay.length} staff members! Ready for authorization.`);
+
+    if (computed.payslips.length === 0) return;
+
+    const slipsToPersist: PayslipItem[] = [];
+    const finalMonthSlips: PayslipItem[] = [];
+
+    computed.payslips.forEach(compSlip => {
+      const existingSlip = existingByEmpId.get(compSlip.employeeId);
+      // Preserve previously stored historical month payslips untouched unless explicitly recalculated
+      if (isPastMonth && existingSlip && !forceRecalculate) {
+        finalMonthSlips.push(existingSlip);
+        return;
+      }
+
+      const storable = toStorablePayslip({
+        ...compSlip,
+        status: isPastMonth || existingCycle?.status === 'published' ? 'published' : compSlip.status
+      });
+
+      const changed =
+        !existingSlip ||
+        existingSlip.netPayable !== storable.netPayable ||
+        existingSlip.grossEarnings !== storable.grossEarnings ||
+        existingSlip.totalDeductions !== storable.totalDeductions ||
+        existingSlip.paidDays !== storable.paidDays ||
+        existingSlip.unpaidDays !== storable.unpaidDays ||
+        existingSlip.attendanceLogsCount !== storable.attendanceLogsCount ||
+        existingSlip.approvedPaidLeaveDays !== storable.approvedPaidLeaveDays ||
+        existingSlip.approvedUnpaidLeaveDays !== storable.approvedUnpaidLeaveDays ||
+        existingSlip.monthKey !== storable.monthKey ||
+        existingSlip.employeeName !== storable.employeeName ||
+        forceRecalculate;
+
+      if (changed) {
+        slipsToPersist.push(storable);
+      }
+      finalMonthSlips.push(changed ? storable : existingSlip);
+    });
+
+    const totalGross = finalMonthSlips.reduce((sum, s) => sum + (s.grossEarnings || 0), 0);
+    const totalDeductions = finalMonthSlips.reduce((sum, s) => sum + (s.totalDeductions || 0), 0);
+    const totalNet = finalMonthSlips.reduce((sum, s) => sum + (s.netPayable || 0), 0);
+
+    const nextCycle: PayrollCycle = {
+      id: cycleId,
+      tenantId: currentTenant.id,
+      month: monthLabel,
+      monthKey,
+      periodStart,
+      periodEnd,
+      status: isPastMonth
+        ? 'published'
+        : existingCycle?.status === 'published'
+        ? 'published'
+        : 'approved',
+      employeeCount: finalMonthSlips.length,
+      totalGross,
+      totalDeductions,
+      totalNet,
+      warningsCount: 0,
+      processedAt:
+        existingCycle?.processedAt ||
+        (isPastMonth ? `${periodEnd} 18:00` : new Date().toISOString().replace('T', ' ').slice(0, 16))
+    };
+
+    const cycleChanged =
+      !existingCycle ||
+      existingCycle.monthKey !== nextCycle.monthKey ||
+      existingCycle.totalNet !== nextCycle.totalNet ||
+      existingCycle.totalGross !== nextCycle.totalGross ||
+      existingCycle.totalDeductions !== nextCycle.totalDeductions ||
+      existingCycle.employeeCount !== nextCycle.employeeCount;
+
+    if (slipsToPersist.length > 0) {
+      setPayslips(prev => {
+        const persistedIds = new Set(slipsToPersist.map(s => s.id));
+        const kept = prev.filter(p => !persistedIds.has(p.id));
+        return [...kept, ...slipsToPersist];
+      });
+      slipsToPersist.forEach(slip => {
+        saveDocToCloud('payslips', slip.id, slip as unknown as Record<string, unknown>, true);
+      });
+    }
+
+    if (cycleChanged) {
+      setPayrollCycles(prev => {
+        const exists = prev.some(c => c.id === nextCycle.id);
+        if (exists) {
+          return prev.map(c => (c.id === nextCycle.id ? nextCycle : c));
+        }
+        return [nextCycle, ...prev];
+      });
+      saveDocToCloud('payroll_cycles', nextCycle.id, nextCycle as unknown as Record<string, unknown>, true);
+    }
+
+    if (!silent) {
+      showToast(
+        `${monthLabel} payslips stored permanently in cloud (${finalMonthSlips.length} staff · Total Given: ₹${totalNet.toLocaleString('en-IN')}).`
+      );
+    } else if (isPresentMonth && slipsToPersist.length > 0) {
+      // Silently persisted present month updates across devices
+    }
+  };
+
+  // Automatic cloud archival: always stores Present Month (live) + Previous 2 Months (archived permanently)
+  // Never overwrites already-stored previous months, and never deletes payslips except via deleteEmployee.
+  useEffect(() => {
+    if (!isCloudReady) return;
+    const tenantEmps = users.filter(u => u.tenantId === currentTenant.id);
+    if (tenantEmps.length === 0) return;
+
+    const recentMonths = getRecentMonthKeys(3); // [presentMonth, prevMonth1, prevMonth2]
+    const currentMonthKey = recentMonths[0];
+
+    const sig = JSON.stringify({
+      t: currentTenant.id,
+      m: currentMonthKey,
+      u: tenantEmps.map(u => `${u.id}:${u.name}:${u.salaryBase}:${u.department}:${u.title}`).sort(),
+      a: attendance
+        .filter(a => a.tenantId === currentTenant.id && (a.date || '').startsWith(currentMonthKey))
+        .map(a => `${a.id}:${a.status}:${a.workHours}`),
+      l: leaves
+        .filter(
+          l =>
+            l.tenantId === currentTenant.id &&
+            ((l.startDate || '').startsWith(currentMonthKey) || (l.endDate || '').startsWith(currentMonthKey))
+        )
+        .map(l => `${l.id}:${l.status}:${l.leaveType}:${l.days}`),
+      cCount: payrollCycles.filter(c => c.tenantId === currentTenant.id).length
+    });
+
+    if (lastMonthlySyncSigRef.current === sig) return;
+    lastMonthlySyncSigRef.current = sig;
+
+    recentMonths.forEach((mKey) => {
+      storeMonthlyPayslips(mKey, { forceRecalculate: false, silent: true });
+    });
+  }, [isCloudReady, currentTenant.id, users, attendance, leaves]);
+
+  const runPayrollValidation = (cycleId: string) => {
+    const existingCycle = payrollCycles.find(c => c.id === cycleId);
+    const monthKey = existingCycle ? extractMonthKeyFromCycle(existingCycle) : getCurrentMonthKey();
+    storeMonthlyPayslips(monthKey, { forceRecalculate: true, silent: false });
   };
 
   const approvePayrollCycle = (cycleId: string) => {
-    setPayrollCycles(prev => prev.map(cycle => {
-      if (cycle.id === cycleId) {
-        return {
-          ...cycle,
-          status: 'approved'
-        };
-      }
-      return cycle;
-    }));
-    logAction('PAYROLL_APPROVED_BY_ADMIN', `Cycle #${cycleId} authorized for release.`, 'high');
-    addTenantNotification({
-      tenantId: currentTenant.id,
-      category: 'payroll',
-      priority: 'urgent',
-      title: `Payroll authorized by Finance Admin for disbursement`
-    });
-    showToast('Payroll authorized! Ready for one-click publishing and bank ACH export.');
+    const existingCycle = payrollCycles.find(c => c.id === cycleId);
+    const monthKey = existingCycle ? extractMonthKeyFromCycle(existingCycle) : getCurrentMonthKey();
+    storeMonthlyPayslips(monthKey, { forceRecalculate: monthKey === getCurrentMonthKey(), silent: true });
+    logAction('PAYROLL_APPROVED_BY_ADMIN', `Cycle #${cycleId} (${formatMonthKeyLabel(monthKey)}) authorized for release.`, 'high');
+    showToast(`Payroll for ${formatMonthKeyLabel(monthKey)} authorized and stored.`);
   };
 
   const publishPayrollCycle = (cycleId: string) => {
-    setPayrollCycles(prev => prev.map(cycle => {
-      if (cycle.id === cycleId) {
-        return {
-          ...cycle,
-          status: 'published',
-          processedAt: new Date().toISOString().replace('T', ' ').slice(0, 16)
-        };
-      }
-      return cycle;
-    }));
+    const processedAt = new Date().toISOString().replace('T', ' ').slice(0, 16);
+    const existingCycle = payrollCycles.find(c => c.id === cycleId);
+    const monthKey = existingCycle ? extractMonthKeyFromCycle(existingCycle) : getCurrentMonthKey();
+    const resolvedCycleId = existingCycle?.id || getMonthlyCycleId(currentTenant.id, monthKey);
+    const monthLabel = formatMonthKeyLabel(monthKey);
+    const { periodStart, periodEnd } = getMonthPeriodBounds(monthKey);
 
-    setPayslips(prev => prev.map(slip => {
-      if (slip.payrollCycleId === cycleId) {
-        return { ...slip, status: 'published' };
-      }
-      return slip;
-    }));
+    const computed = computeTenantPayrollFromAttendanceAndLeaves({
+      tenantId: currentTenant.id,
+      cycleId: resolvedCycleId,
+      monthKey,
+      cycleStatus: 'published',
+      users,
+      attendance,
+      leaves
+    });
+    const publishedSlips: PayslipItem[] = computed.payslips.map(slip =>
+      toStorablePayslip({ ...slip, status: 'published' })
+    );
 
-    logAction('PAYROLL_PUBLISHED_TO_EMPLOYEES', `Direct deposits released and payslips sent to ESS.`, 'high');
+    const updatedCycle: PayrollCycle = {
+      id: resolvedCycleId,
+      tenantId: currentTenant.id,
+      month: monthLabel,
+      monthKey,
+      periodStart,
+      periodEnd,
+      status: 'published',
+      employeeCount: computed.totals.employeeCount,
+      totalGross: computed.totals.totalGross,
+      totalDeductions: computed.totals.totalDeductions,
+      totalNet: computed.totals.totalNet,
+      warningsCount: 0,
+      processedAt
+    };
+
+    setPayrollCycles(prev => {
+      const exists = prev.some(c => c.id === resolvedCycleId);
+      if (exists) {
+        return prev.map(c => (c.id === resolvedCycleId ? updatedCycle : c));
+      }
+      return [updatedCycle, ...prev];
+    });
+    saveDocToCloud('payroll_cycles', resolvedCycleId, updatedCycle as unknown as Record<string, unknown>, true);
+
+    setPayslips(prev => {
+      const newIds = new Set(publishedSlips.map(s => s.id));
+      const others = prev.filter(p => !newIds.has(p.id));
+      return [...others, ...publishedSlips];
+    });
+    publishedSlips.forEach(slip => {
+      saveDocToCloud('payslips', slip.id, slip as unknown as Record<string, unknown>, true);
+    });
+
+    logAction(
+      'PAYROLL_PUBLISHED_TO_EMPLOYEES',
+      `Published & stored ${monthLabel} payslips from live Attendance & Leaves. Total Amount Given: ₹${computed.totals.totalNet.toLocaleString('en-IN')}.`,
+      'high'
+    );
     addTenantNotification({
       tenantId: currentTenant.id,
       category: 'payroll',
       priority: 'urgent',
-      title: `Official payslips published and released to ${currentTenant.name} employees`
+      title: `${monthLabel} payslips stored & published (Total: ₹${computed.totals.totalNet.toLocaleString('en-IN')})`
     });
-    showToast('Payroll published! Employees can now download official digital payslips.');
+    showToast(`${monthLabel} payslips stored & published! Total Amount Given: ₹${computed.totals.totalNet.toLocaleString('en-IN')}.`);
   };
 
   const addJobOpening = (jobData: Omit<JobOpening, 'id' | 'tenantId' | 'applicantsCount' | 'postedDate'>) => {
@@ -1366,6 +1841,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       postedDate: new Date().toISOString().split('T')[0]
     };
     setJobs(prev => [newJob, ...prev]);
+    saveDocToCloud('jobs', newJob.id, newJob as unknown as Record<string, unknown>);
     logAction('JOB_REQUISITION_POSTED', `Job: ${jobData.title} in ${jobData.department}`, 'medium');
     addTenantNotification({
       tenantId: currentTenant.id,
@@ -1375,11 +1851,45 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     showToast(`Job listing "${jobData.title}" published to careers board.`);
   };
 
+  const addCandidate = (candData: Omit<Candidate, 'id' | 'tenantId' | 'appliedDate' | 'resumeUrl'>) => {
+    const newCandidate: Candidate = sanitizeForFirestore({
+      ...candData,
+      id: `cand-${Date.now()}`,
+      tenantId: currentTenant.id,
+      appliedDate: new Date().toISOString().split('T')[0],
+      resumeUrl: '#'
+    });
+    setCandidates(prev => [newCandidate, ...prev]);
+    saveDocToCloud('candidates', newCandidate.id, newCandidate as unknown as Record<string, unknown>);
+
+    // Increment applicants count on matching job opening in cloud as well
+    if (candData.jobId) {
+      setJobs(prev => prev.map(j => {
+        if (j.id === candData.jobId) {
+          const updatedJob = { ...j, applicantsCount: (j.applicantsCount || 0) + 1 };
+          saveDocToCloud('jobs', j.id, updatedJob as unknown as Record<string, unknown>, true);
+          return updatedJob;
+        }
+        return j;
+      }));
+    }
+
+    logAction('CANDIDATE_ADDED', `Added candidate ${candData.name} for ${candData.jobTitle}`, 'low');
+    addTenantNotification({
+      tenantId: currentTenant.id,
+      category: 'recruitment',
+      title: `New candidate added: ${candData.name} (${candData.jobTitle})`
+    });
+    showToast(`Candidate "${candData.name}" added and synced across all devices.`);
+  };
+
   const updateCandidateStage = (candidateId: string, newStage: Candidate['stage']) => {
     const matching = candidates.find(c => c.id === candidateId);
     setCandidates(prev => prev.map(cand => {
       if (cand.id === candidateId) {
-        return { ...cand, stage: newStage };
+        const updated = { ...cand, stage: newStage };
+        saveDocToCloud('candidates', candidateId, updated as unknown as Record<string, unknown>, true);
+        return updated;
       }
       return cand;
     }));
@@ -1407,14 +1917,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       description
     };
     setExpenses(prev => [newExp, ...prev]);
-    logAction('EXPENSE_SUBMITTED', `$${amount} for ${merchant} (${category})`, 'low');
-    showToast(`Expense claim for $${amount} submitted for reimbursement.`);
+    saveDocToCloud('expenses', newExp.id, newExp as unknown as Record<string, unknown>);
+    logAction('EXPENSE_SUBMITTED', `₹${amount} for ${merchant} (${category})`, 'low');
+    showToast(`Expense claim for ₹${amount.toLocaleString('en-IN')} submitted for reimbursement.`);
   };
 
   const approveExpense = (id: string) => {
     setExpenses(prev => prev.map(exp => {
       if (exp.id === id) {
-        return { ...exp, status: 'approved' };
+        const updated = { ...exp, status: 'approved' as const };
+        saveDocToCloud('expenses', id, updated as unknown as Record<string, unknown>, true);
+        return updated;
       }
       return exp;
     }));
@@ -1435,14 +1948,67 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       createdAt: new Date().toISOString().split('T')[0]
     };
     setTickets(prev => [newTkt, ...prev]);
+    saveDocToCloud('tickets', newTkt.id, newTkt as unknown as Record<string, unknown>);
     logAction('HELPDESK_TICKET_CREATED', `Category: ${category}, Subject: ${subject}`, 'low');
     showToast('HR Helpdesk ticket submitted. Average response time: < 4 hours.');
+  };
+
+  const addAsset = (assetData: Omit<CompanyAsset, 'id' | 'tenantId'>) => {
+    const newAsset: CompanyAsset = sanitizeForFirestore({
+      ...assetData,
+      id: `ast-${Date.now()}`,
+      tenantId: currentTenant.id
+    });
+    setAssets(prev => [newAsset, ...prev]);
+    saveDocToCloud('assets', newAsset.id, newAsset as unknown as Record<string, unknown>);
+    logAction('ASSET_REGISTERED', `Registered ${assetData.type}: ${assetData.name} (${assetData.serialNumber})`, 'low');
+    showToast(`Hardware asset "${assetData.name}" registered and synced across all devices.`);
+  };
+
+  const deleteAsset = (assetId: string) => {
+    setAssets(prev => prev.filter(a => a.id !== assetId));
+    deleteDocFromCloud('assets', assetId);
+    logAction('ASSET_REMOVED', `Removed asset #${assetId} from inventory`, 'medium');
+    showToast('Hardware asset permanently removed.');
+  };
+
+  const addPerformanceGoal = (goalData: Omit<PerformanceGoal, 'id' | 'tenantId' | 'createdAt'>) => {
+    const newGoal: PerformanceGoal = sanitizeForFirestore({
+      ...goalData,
+      id: `okr-${Date.now()}`,
+      tenantId: currentTenant.id,
+      createdAt: new Date().toISOString().split('T')[0]
+    });
+    setPerformanceGoals(prev => [newGoal, ...prev]);
+    saveDocToCloud('performance_goals', newGoal.id, newGoal as unknown as Record<string, unknown>);
+    logAction('PERFORMANCE_GOAL_CREATED', `Created OKR "${goalData.title}" assigned to ${goalData.ownerName}`, 'low');
+    showToast(`OKR "${goalData.title}" saved and synced across all devices.`);
+  };
+
+  const updatePerformanceGoalProgress = (goalId: string, progress: number) => {
+    const clamped = Math.max(0, Math.min(100, Math.round(progress)));
+    setPerformanceGoals(prev => prev.map(g => {
+      if (g.id === goalId) {
+        const updated = { ...g, progress: clamped };
+        saveDocToCloud('performance_goals', goalId, updated as unknown as Record<string, unknown>, true);
+        return updated;
+      }
+      return g;
+    }));
+  };
+
+  const deletePerformanceGoal = (goalId: string) => {
+    setPerformanceGoals(prev => prev.filter(g => g.id !== goalId));
+    deleteDocFromCloud('performance_goals', goalId);
+    showToast('OKR goal removed.');
   };
 
   const updateCompanyStatus = (companyId: string, status: SaaSCompanyBilling['status']) => {
     setSaasBillings(prev => prev.map(comp => {
       if (comp.id === companyId) {
-        return { ...comp, status };
+        const updated = { ...comp, status };
+        saveDocToCloud('saas_billings', companyId, updated as unknown as Record<string, unknown>, true);
+        return updated;
       }
       return comp;
     }));
@@ -1552,18 +2118,38 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       storageUsedGb: 2.5
     };
 
+    const initialCycle: PayrollCycle = {
+      id: `cycle-${newTenantId}-${Date.now()}`,
+      tenantId: newTenantId,
+      month: new Date().toLocaleString('en-US', { month: 'long', year: 'numeric' }),
+      periodStart: new Date().toISOString().slice(0, 8) + '01',
+      periodEnd: new Date().toISOString().slice(0, 8) + '30',
+      status: 'draft',
+      totalGross: 0,
+      totalDeductions: 0,
+      totalNet: 0,
+      employeeCount: 1,
+      warningsCount: 0
+    };
+
     setTenants(prev => [newTenant, ...prev]);
     setUsers(prev => [newOwnerUser, ...prev]);
     setSaasBillings(prev => [newBillingEntry, ...prev]);
+    setPayrollCycles(prev => [initialCycle, ...prev]);
 
     // Persist to Cloud Firestore for multi-device sync
-    setDoc(doc(db, 'tenants', newTenant.id), newTenant).catch(err => console.warn('Firestore tenant error', err));
-    setDoc(doc(db, 'users', newOwnerUser.id), newOwnerUser).catch(err => console.warn('Firestore user error', err));
+    saveDocToCloud('tenants', newTenant.id, newTenant as unknown as Record<string, unknown>);
+    saveDocToCloud('users', newOwnerUser.id, newOwnerUser as unknown as Record<string, unknown>);
+    saveDocToCloud('saas_billings', newBillingEntry.id, newBillingEntry as unknown as Record<string, unknown>);
+    saveDocToCloud('payroll_cycles', initialCycle.id, initialCycle as unknown as Record<string, unknown>);
 
     // Automatically switch active tenant to the newly registered client
     setCurrentTenant(newTenant);
+    try {
+      localStorage.setItem('nattonflow_active_tenant_id', newTenant.id);
+    } catch {}
     logAction('TENANT_PROVISIONED', `New client organization ${data.name} created under ${data.plan} plan`, 'critical');
-    showToast(`Client Organization "${data.name}" provisioned successfully!`);
+    showToast(`Client Organization "${data.name}" provisioned and synced across all devices!`);
   };
 
   const submitDemoBooking = (data: {
@@ -1627,6 +2213,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
 
     setDemoBookings(prev => [newBooking, ...prev]);
+    saveDocToCloud('demo_bookings', newBooking.id, newBooking as unknown as Record<string, unknown>);
     setActiveDemoRequestForVerification(newBooking);
     logAction('DEMO_REQUEST_RECEIVED', `Live demo requested by ${data.fullName} at ${data.companyName} (${data.workEmail})`, 'medium');
     showToast(`Verification code sent to ${data.workEmail}. Check your inbox!`);
@@ -1647,6 +2234,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         leadScore: Math.min(100, booking.leadScore + 10)
       };
       setDemoBookings(prev => prev.map(b => b.id === bookingId ? updated : b));
+      saveDocToCloud('demo_bookings', bookingId, updated as unknown as Record<string, unknown>, true);
       setActiveDemoRequestForVerification(updated);
       logAction('CLIENT_EMAIL_VERIFIED', `Verified genuine client email for ${booking.workEmail} (${booking.companyName})`, 'low');
       showToast(`Email verified! Demo session confirmed with ${updated.assignedSalesEngineer}.`);
@@ -1658,13 +2246,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const resendDemoVerificationEmail = (bookingId: string) => {
     const newToken = Math.floor(100000 + Math.random() * 900000).toString();
+    const sentAt = new Date().toISOString();
     setDemoBookings(prev => prev.map(b => {
       if (b.id === bookingId) {
-        return {
-          ...b,
-          verificationToken: newToken,
-          verificationSentAt: new Date().toISOString()
-        };
+        const updated = { ...b, verificationToken: newToken, verificationSentAt: sentAt };
+        saveDocToCloud('demo_bookings', bookingId, updated as unknown as Record<string, unknown>, true);
+        return updated;
       }
       return b;
     }));
@@ -1673,7 +2260,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setActiveDemoRequestForVerification({ 
         ...updated, 
         verificationToken: newToken, 
-        verificationSentAt: new Date().toISOString() 
+        verificationSentAt: sentAt 
       });
     }
     showToast(`New 6-digit verification code dispatched to email.`);
@@ -1683,11 +2270,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const updateDemoBookingStatus = (bookingId: string, status: DemoBookingStatus, notes?: string) => {
     setDemoBookings(prev => prev.map(b => {
       if (b.id === bookingId) {
-        return {
+        const updated = {
           ...b,
           status,
           notes: notes ? `${b.notes || ''} [Update: ${notes}]` : b.notes
         };
+        saveDocToCloud('demo_bookings', bookingId, updated as unknown as Record<string, unknown>, true);
+        return updated;
       }
       return b;
     }));
@@ -1697,6 +2286,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const deleteDemoBooking = (bookingId: string) => {
     setDemoBookings(prev => prev.filter(b => b.id !== bookingId));
+    deleteDocFromCloud('demo_bookings', bookingId);
     showToast('Demo request record removed.');
   };
 
@@ -1838,8 +2428,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setDispatchedEmails(prev => [dispatchedMail, ...prev]);
 
     // Persist to Cloud Firestore for multi-device cross-browser synchronization
-    setDoc(doc(db, 'tenants', newTenant.id), newTenant).catch(err => console.warn('Firestore tenant error', err));
-    setDoc(doc(db, 'users', newAdminUser.id), newAdminUser).catch(err => console.warn('Firestore user error', err));
+    saveDocToCloud('tenants', newTenant.id, newTenant as unknown as Record<string, unknown>);
+    saveDocToCloud('users', newAdminUser.id, newAdminUser as unknown as Record<string, unknown>);
+    saveDocToCloud('dispatched_emails', dispatchedMail.id, dispatchedMail as unknown as Record<string, unknown>);
 
     // Also register in demo bookings for unified leads registry
     const demoLead: ClientDemoBooking = {
@@ -1867,6 +2458,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       clientIp: '198.51.100.82'
     };
     setDemoBookings(prev => [demoLead, ...prev]);
+    saveDocToCloud('demo_bookings', demoLead.id, demoLead as unknown as Record<string, unknown>);
 
     // Log in audit trail
     logAction('CLIENT_EMAIL_DISPATCHED', `Dynamic enterprise onboarding email and credentials dispatched to ${derivedName} <${email}> from ${derivedCompany}`, 'medium');
@@ -1954,15 +2546,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
       
     setCurrentUser(targetUser);
-    setDoc(doc(db, 'tenants', targetTenant.id), targetTenant).catch(err => console.warn('Firestore tenant error', err));
-    setDoc(doc(db, 'users', targetUser.id), targetUser).catch(err => console.warn('Firestore user error', err));
+    saveDocToCloud('tenants', targetTenant.id, targetTenant as unknown as Record<string, unknown>);
+    saveDocToCloud('users', targetUser.id, targetUser as unknown as Record<string, unknown>);
 
     // Authenticate the session immediately
     setIsAuthenticated(true);
     sessionStorage.setItem('nattonflow_auth_session', 'true');
 
-    // Mark email as verified and activated
+    // Mark email as verified and activated in state and Firestore
     setDispatchedEmails(prev => prev.map(m => m.id === dispatchedEmailId ? { ...m, status: 'activated' } : m));
+    saveDocToCloud('dispatched_emails', dispatchedEmailId, { status: 'activated' }, true);
     setActiveDispatchedEmailModal(null);
 
     // Direct routing straight to the dashboard of this particular company
@@ -1997,6 +2590,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         deleteEmployee,
         updateEmployee,
         assignCompanySuperAdmin,
+        updateTenant,
         switchRole,
         switchTenant,
         attendance,
@@ -2012,9 +2606,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         runPayrollValidation,
         approvePayrollCycle,
         publishPayrollCycle,
+        storeMonthlyPayslips,
         jobs,
         candidates,
         addJobOpening,
+        addCandidate,
         updateCandidateStage,
         expenses,
         addExpense,
@@ -2022,6 +2618,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         tickets,
         addTicket,
         assets,
+        addAsset,
+        deleteAsset,
+        performanceGoals,
+        addPerformanceGoal,
+        updatePerformanceGoalProgress,
+        deletePerformanceGoal,
         saasBillings,
         updateCompanyStatus,
         registerNewTenant,

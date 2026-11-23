@@ -11,9 +11,10 @@ import {
   TrendingUp, 
   FileText,
   DollarSign,
-  X
+  X,
+  Trash2
 } from 'lucide-react';
-import { ExpenseClaim, HelpdeskTicket } from '../types';
+import { CompanyAsset, ExpenseClaim, HelpdeskTicket } from '../types';
 
 export const OperationsView: React.FC = () => {
   const { 
@@ -22,8 +23,11 @@ export const OperationsView: React.FC = () => {
     addExpense, 
     approveExpense, 
     assets, 
+    addAsset,
+    deleteAsset,
     tickets, 
     addTicket, 
+    users,
     currentUser, 
     currentTenant,
     showToast 
@@ -31,11 +35,13 @@ export const OperationsView: React.FC = () => {
 
   const [showExpenseModal, setShowExpenseModal] = useState(false);
   const [showTicketModal, setShowTicketModal] = useState(false);
+  const [showAssetModal, setShowAssetModal] = useState(false);
 
   // Strict tenant data isolation
   const tenantExpenses = expenses.filter(e => e.tenantId === currentTenant.id);
   const tenantAssets = assets.filter(a => a.tenantId === currentTenant.id);
   const tenantTickets = tickets.filter(t => t.tenantId === currentTenant.id);
+  const tenantUsers = users.filter(u => u.tenantId === currentTenant.id && !u.isAppOwner);
 
   // Expense form state
   const [expCategory, setExpCategory] = useState<ExpenseClaim['category']>('Travel');
@@ -47,6 +53,12 @@ export const OperationsView: React.FC = () => {
   const [tktCategory, setTktCategory] = useState<HelpdeskTicket['category']>('Payroll Query');
   const [tktSubject, setTktSubject] = useState('');
   const [tktPriority, setTktPriority] = useState<HelpdeskTicket['priority']>('medium');
+
+  // Asset form state
+  const [assetName, setAssetName] = useState('');
+  const [assetSerial, setAssetSerial] = useState('');
+  const [assetType, setAssetType] = useState<CompanyAsset['type']>('Laptop');
+  const [assetAssigneeId, setAssetAssigneeId] = useState('');
 
   const isFinanceOrHR = currentUser.role === 'payroll_admin' || currentUser.role === 'hr_admin' || currentUser.role === 'company_owner' || currentUser.role === 'super_admin' || currentUser.role === 'tenant_super_admin';
 
@@ -65,6 +77,23 @@ export const OperationsView: React.FC = () => {
     addTicket(tktCategory, tktSubject, tktPriority);
     setShowTicketModal(false);
     setTktSubject('');
+  };
+
+  const handleAssetSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!assetName.trim() || !assetSerial.trim()) return;
+    const assignedUser = tenantUsers.find(u => u.id === assetAssigneeId);
+    addAsset({
+      name: assetName.trim(),
+      serialNumber: assetSerial.trim().toUpperCase(),
+      type: assetType,
+      status: assignedUser ? 'allocated' : 'available',
+      ...(assignedUser ? { assignedTo: assignedUser.id, assignedToName: assignedUser.name } : {})
+    });
+    setShowAssetModal(false);
+    setAssetName('');
+    setAssetSerial('');
+    setAssetAssigneeId('');
   };
 
   return (
@@ -197,8 +226,8 @@ export const OperationsView: React.FC = () => {
             </div>
 
             <button
-              onClick={() => showToast('New hardware asset registered to inventory catalog.')}
-              className="px-3.5 py-2 text-xs font-semibold text-white bg-[#4361EE] hover:bg-blue-700 rounded-lg flex items-center gap-1.5 shadow-sm"
+              onClick={() => setShowAssetModal(true)}
+              className="px-3.5 py-2 text-xs font-semibold text-white bg-[#4361EE] hover:bg-blue-700 rounded-lg flex items-center gap-1.5 shadow-sm cursor-pointer"
             >
               <Plus size={15} />
               <span>Register Hardware</span>
@@ -219,11 +248,23 @@ export const OperationsView: React.FC = () => {
                     <span className="text-[10px] font-bold uppercase tracking-wider bg-slate-100 text-slate-700 px-2 py-0.5 rounded">
                       {ast.type}
                     </span>
-                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${
-                      ast.status === 'allocated' ? 'bg-emerald-50 text-emerald-700' : 'bg-blue-50 text-blue-700'
-                    }`}>
-                      {ast.status.toUpperCase()}
-                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${
+                        ast.status === 'allocated' ? 'bg-emerald-50 text-emerald-700' : 'bg-blue-50 text-blue-700'
+                      }`}>
+                        {ast.status.toUpperCase()}
+                      </span>
+                      {isFinanceOrHR && (
+                        <button
+                          type="button"
+                          onClick={() => deleteAsset(ast.id)}
+                          title="Delete hardware asset"
+                          className="p-1 text-slate-400 hover:text-rose-600 rounded cursor-pointer"
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      )}
+                    </div>
                   </div>
 
                   <div>
@@ -350,7 +391,7 @@ export const OperationsView: React.FC = () => {
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Amount ($)</label>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Amount (₹)</label>
                 <input
                   type="number"
                   required
@@ -471,6 +512,93 @@ export const OperationsView: React.FC = () => {
                 className="px-4 py-2 text-xs font-semibold text-white bg-[#4361EE] hover:bg-blue-700 rounded-lg shadow-sm"
               >
                 Submit Ticket
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Register Hardware Asset Modal */}
+      {showAssetModal && (
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 z-50">
+          <form onSubmit={handleAssetSubmit} className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100 space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <h3 className="text-base font-bold text-slate-900">Register Hardware Asset</h3>
+              <button
+                type="button"
+                onClick={() => setShowAssetModal(false)}
+                className="text-slate-400 hover:text-slate-600 cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Device / Asset Name *</label>
+              <input
+                type="text"
+                required
+                placeholder="e.g. MacBook Pro 14 M3"
+                value={assetName}
+                onChange={(e) => setAssetName(e.target.value)}
+                className="w-full text-xs p-2.5 rounded-lg border border-slate-200"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Asset Type</label>
+                <select
+                  value={assetType}
+                  onChange={(e) => setAssetType(e.target.value as CompanyAsset['type'])}
+                  className="w-full text-xs p-2.5 rounded-lg border border-slate-200"
+                >
+                  <option value="Laptop">Laptop</option>
+                  <option value="Monitor">Monitor</option>
+                  <option value="Access Card">Access Card</option>
+                  <option value="Phone">Phone</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Serial Number *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. C02ZK491MD6R"
+                  value={assetSerial}
+                  onChange={(e) => setAssetSerial(e.target.value)}
+                  className="w-full text-xs p-2.5 rounded-lg border border-slate-200 font-mono"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Assign Custodian (Optional)</label>
+              <select
+                value={assetAssigneeId}
+                onChange={(e) => setAssetAssigneeId(e.target.value)}
+                className="w-full text-xs p-2.5 rounded-lg border border-slate-200"
+              >
+                <option value="">Keep Available in IT Stockroom</option>
+                {tenantUsers.map(u => (
+                  <option key={u.id} value={u.id}>{u.name} ({u.department})</option>
+                ))}
+              </select>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setShowAssetModal(false)}
+                className="px-3.5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-lg cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="px-4 py-2 text-xs font-semibold text-white bg-[#4361EE] hover:bg-blue-700 rounded-lg shadow-sm cursor-pointer"
+              >
+                Save Hardware
               </button>
             </div>
           </form>

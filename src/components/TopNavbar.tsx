@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import { UserRole, TenantId } from '../types';
 import { 
@@ -33,7 +33,8 @@ export const TopNavbar: React.FC = () => {
     switchRole, 
     currentTenant, 
     switchTenant, 
-    tenants, 
+    tenants,
+    users,
     searchQuery, 
     setSearchQuery,
     notificationsCount,
@@ -65,6 +66,10 @@ export const TopNavbar: React.FC = () => {
   const [notifPriority, setNotifPriority] = useState<'normal' | 'urgent'>('normal');
   const [notifTenantId, setNotifTenantId] = useState<string>(currentTenant.id);
 
+  useEffect(() => {
+    setNotifTenantId(currentTenant.id);
+  }, [currentTenant.id]);
+
   const roles: Array<{ role: UserRole; label: string; badge: string; desc: string }> = [
     { role: 'super_admin', label: 'Main Super Admin (Owner)', badge: 'App Owner', desc: 'Root application owner, multi-company super admin manager' },
     { role: 'tenant_super_admin', label: 'Company Super Admin', badge: 'Company Exec', desc: 'Supreme admin authority for this specific company workspace' },
@@ -78,45 +83,46 @@ export const TopNavbar: React.FC = () => {
   ];
 
   return (
-    <header className="h-16 bg-white border-b border-slate-200 px-3 sm:px-6 flex items-center justify-between sticky top-0 z-20 shadow-xs">
-      {/* Left: Mobile Hamburger Toggle + Logo + Search Bar */}
-      <div className="flex items-center gap-2 sm:gap-3 flex-1 min-w-0 max-w-md">
+    <header className="h-16 flex-shrink-0 bg-white border-b border-slate-200 px-2.5 sm:px-5 flex items-center justify-between gap-1.5 sm:gap-3 sticky top-0 z-20 shadow-xs w-full min-w-0">
+      {/* Left: Mobile/Tablet Hamburger Toggle + Compact Logo + Desktop Search Bar */}
+      <div className="flex items-center gap-1.5 sm:gap-3 min-w-0 flex-1">
         <button
           onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-          className="md:hidden p-2 text-slate-700 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors flex-shrink-0 cursor-pointer"
+          className="lg:hidden p-1.5 sm:p-2 text-slate-700 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors flex-shrink-0 cursor-pointer"
           title="Toggle Navigation Menu"
+          aria-label="Toggle Navigation Menu"
         >
           <Menu size={20} />
         </button>
 
-        <div 
+        <div
           onClick={() => setCurrentView('dashboard')}
-          className="flex items-center gap-2 cursor-pointer md:hidden flex-shrink-0"
+          className="flex items-center gap-2 cursor-pointer lg:hidden flex-shrink-0"
           title="Go to Dashboard"
         >
-          <img 
-            src="/assets/aistudio/NattonFlow_HR_Team_Logo_cabe3d63.png" 
-            alt="Logo" 
-            className="w-8 h-8 object-contain" 
+          <img
+            src="/assets/aistudio/NattonFlow_HR_Team_Logo_cabe3d63.png"
+            alt="Logo"
+            className="w-7 h-7 sm:w-8 sm:h-8 object-contain"
           />
         </div>
 
-        {/* Search input with responsive hiding on extra small mobile screens */}
-        <div className="relative w-full hidden sm:block">
-          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+        {/* Search input shown only when viewport has generous width (xl+) so it never overlaps controls */}
+        <div className="relative w-full max-w-xs hidden xl:block">
+          <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
           <input
             type="text"
             placeholder="Search employees, payroll, leaves..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full bg-[#F7F9FC] text-xs text-[#172033] pl-9 pr-4 py-2 rounded-lg border border-slate-200 focus:outline-none focus:border-[#4361EE] focus:ring-2 focus:ring-[#4361EE]/10 transition-all placeholder:text-slate-400"
+            className="w-full bg-[#F7F9FC] text-xs text-[#172033] pl-9 pr-8 py-2 rounded-lg border border-slate-200 focus:outline-none focus:border-[#4361EE] focus:ring-2 focus:ring-[#4361EE]/10 transition-all placeholder:text-slate-400"
           />
           {searchQuery && (
-            <button 
+            <button
               onClick={() => setSearchQuery('')}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
             >
-              <X size={15} />
+              <X size={14} />
             </button>
           )}
         </div>
@@ -124,8 +130,8 @@ export const TopNavbar: React.FC = () => {
 
       {/* Mobile Backdrop for all dropdown popovers */}
       {(showTenantMenu || showRoleMenu || showNotifMenu) && (
-        <div 
-          className="fixed inset-0 z-40 bg-slate-950/40 backdrop-blur-2xs sm:bg-transparent" 
+        <div
+          className="fixed inset-0 z-40 bg-slate-950/40 backdrop-blur-2xs sm:bg-transparent"
           onClick={() => {
             setShowTenantMenu(false);
             setShowRoleMenu(false);
@@ -136,8 +142,8 @@ export const TopNavbar: React.FC = () => {
       )}
 
       {/* Right Controls: Tenant Switcher, Role Persona Switcher, Notifications, Quick Actions */}
-      <div className="flex items-center gap-1.5 sm:gap-3 flex-shrink-0">
-        {/* Multi-Tenant Switcher (Shows SaaS multi-tenancy) */}
+      <div className="flex items-center gap-1 sm:gap-2 flex-shrink-0 min-w-0">
+        {/* Multi-Tenant Switcher (Clean full company name with proper truncation) */}
         <div className="relative">
           <button
             onClick={() => {
@@ -145,13 +151,14 @@ export const TopNavbar: React.FC = () => {
               setShowRoleMenu(false);
               setShowNotifMenu(false);
             }}
-            className="flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700 transition-colors max-w-[130px] sm:max-w-none cursor-pointer"
+            className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700 transition-colors cursor-pointer"
             title={`Active Workspace: ${currentTenant.name}`}
           >
             <Building2 size={14} className="text-[#4361EE] flex-shrink-0" />
-            <span className="truncate hidden xs:inline">{currentTenant.name.split(' ')[0]}</span>
-            <span className="hidden sm:inline">{currentTenant.name.slice(currentTenant.name.indexOf(' '))}</span>
-            <ChevronDown size={14} className="text-slate-400 flex-shrink-0" />
+            <span className="truncate max-w-[74px] sm:max-w-[155px] xl:max-w-[190px]">
+              {currentTenant.name}
+            </span>
+            <ChevronDown size={13} className="text-slate-400 flex-shrink-0" />
           </button>
 
           {showTenantMenu && (
@@ -171,24 +178,27 @@ export const TopNavbar: React.FC = () => {
                 </button>
               </div>
               <div className="space-y-1.5 mt-2">
-                {tenants.map(t => (
-                  <button
-                    key={t.id}
-                    onClick={() => {
-                      switchTenant(t.id);
-                      setShowTenantMenu(false);
-                    }}
-                    className={`w-full text-left px-3.5 py-2.5 rounded-xl text-xs flex items-center justify-between transition-colors cursor-pointer ${
-                      t.id === currentTenant.id ? 'bg-[#EEF4FF] text-[#4361EE] font-semibold border border-blue-200 shadow-2xs' : 'hover:bg-slate-50 text-slate-700'
-                    }`}
-                  >
-                    <div>
-                      <p className="font-bold text-slate-800">{t.name}</p>
-                      <p className="text-[10px] text-slate-400 mt-0.5">{t.totalEmployees} employees • {t.currency}</p>
-                    </div>
-                    {t.id === currentTenant.id && <CheckCircle size={15} className="text-[#4361EE]" />}
-                  </button>
-                ))}
+                {tenants.map(t => {
+                  const liveCount = users.filter(u => u.tenantId === t.id).length;
+                  return (
+                    <button
+                      key={t.id}
+                      onClick={() => {
+                        switchTenant(t.id);
+                        setShowTenantMenu(false);
+                      }}
+                      className={`w-full text-left px-3.5 py-2.5 rounded-xl text-xs flex items-center justify-between transition-colors cursor-pointer ${
+                        t.id === currentTenant.id ? 'bg-[#EEF4FF] text-[#4361EE] font-semibold border border-blue-200 shadow-2xs' : 'hover:bg-slate-50 text-slate-700'
+                      }`}
+                    >
+                      <div>
+                        <p className="font-bold text-slate-800">{t.name}</p>
+                        <p className="text-[10px] text-slate-400 mt-0.5">{liveCount} {liveCount === 1 ? 'employee' : 'employees'} • {t.currency}</p>
+                      </div>
+                      {t.id === currentTenant.id && <CheckCircle size={15} className="text-[#4361EE]" />}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           )}
@@ -202,12 +212,15 @@ export const TopNavbar: React.FC = () => {
               setShowTenantMenu(false);
               setShowNotifMenu(false);
             }}
-            className="flex items-center gap-1.5 sm:gap-2 bg-[#EEF4FF] hover:bg-blue-100/80 text-[#4361EE] px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold transition-all border border-blue-200 cursor-pointer"
+            className="flex items-center gap-1.5 bg-[#EEF4FF] hover:bg-blue-100/80 text-[#4361EE] px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all border border-blue-200 cursor-pointer whitespace-nowrap"
+            title={`Active Role: ${currentUser.role.replace(/_/g, ' ').toUpperCase()}`}
           >
             <UserCheck size={14} className="flex-shrink-0" />
-            <span className="hidden md:inline">Role: {currentUser.role.replace('_', ' ').toUpperCase()}</span>
-            <span className="md:hidden">Role</span>
-            <ChevronDown size={14} className="flex-shrink-0" />
+            <span className="hidden sm:inline truncate max-w-[115px] lg:max-w-[140px]">
+              {currentUser.role.replace(/_/g, ' ').toUpperCase()}
+            </span>
+            <span className="sm:hidden">Role</span>
+            <ChevronDown size={13} className="flex-shrink-0" />
           </button>
 
           {showRoleMenu && (
@@ -434,21 +447,21 @@ export const TopNavbar: React.FC = () => {
           )}
         </div>
 
-        {/* Action Buttons: Book Live Demo, RSD Spec, Mobile, Website, Logout */}
-        <div className="flex items-center gap-1.5 sm:gap-2 border-l border-slate-200 pl-2 sm:pl-3">
+        {/* Action Buttons: Book Live Demo, RSD Spec, Public Site, Logout */}
+        <div className="flex items-center gap-1.5 border-l border-slate-200 pl-1.5 sm:pl-2.5">
           <button
             onClick={() => setIsBookDemoModalOpen(true)}
             title="Book Live Enterprise Demo"
-            className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-[#4361EE] hover:bg-blue-700 rounded-lg shadow-xs transition-all whitespace-nowrap"
+            className="hidden md:flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold text-white bg-[#4361EE] hover:bg-blue-700 rounded-lg shadow-xs transition-all whitespace-nowrap cursor-pointer"
           >
             <Calendar size={13} />
-            <span>Book Live Demo</span>
+            <span>Book Demo</span>
           </button>
 
           <button
             onClick={() => setCurrentView('spec_document')}
             title="View Requirement Specification Document (RSD)"
-            className="hidden lg:flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:text-[#4361EE] hover:bg-blue-50 rounded-lg transition-colors border border-slate-200 whitespace-nowrap"
+            className="hidden 2xl:flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:text-[#4361EE] hover:bg-blue-50 rounded-lg transition-colors border border-slate-200 whitespace-nowrap cursor-pointer"
           >
             <FileText size={13} className="text-[#4361EE]" />
             <span>RSD Spec</span>
@@ -457,7 +470,7 @@ export const TopNavbar: React.FC = () => {
           <button
             onClick={() => setCurrentView('public_website')}
             title="Preview Public SaaS Website"
-            className="hidden xl:flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:text-sky-600 hover:bg-sky-50 rounded-lg transition-colors border border-slate-200"
+            className="hidden 2xl:flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:text-sky-600 hover:bg-sky-50 rounded-lg transition-colors border border-slate-200 whitespace-nowrap cursor-pointer"
           >
             <Globe size={13} className="text-sky-600" />
             <span>Public Site</span>
@@ -466,10 +479,10 @@ export const TopNavbar: React.FC = () => {
           <button
             onClick={logout}
             title="Secure Lock / Logout"
-            className="p-1.5 sm:px-2.5 sm:py-1.5 text-xs font-semibold text-rose-600 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition-colors border border-rose-200 flex items-center gap-1"
+            className="p-1.5 sm:px-2.5 sm:py-1.5 text-xs font-semibold text-rose-600 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition-colors border border-rose-200 flex items-center gap-1 whitespace-nowrap cursor-pointer flex-shrink-0"
           >
-            <LogOut size={13} />
-            <span className="hidden md:inline">Logout</span>
+            <LogOut size={14} />
+            <span className="hidden sm:inline">Logout</span>
           </button>
         </div>
       </div>

@@ -1,21 +1,16 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useApp } from '../context/AppContext';
 import { 
   Building2, 
   ShieldCheck, 
-  Key, 
-  Lock, 
-  Clock, 
-  Mail, 
-  Globe, 
-  Save, 
-  FileText,
-  Sliders,
-  DollarSign
+  Save,
+  CreditCard,
+  ArrowRight
 } from 'lucide-react';
+import { computeTenantPayrollFromAttendanceAndLeaves } from '../utils/payrollCalculator';
 
 export const SettingsView: React.FC = () => {
-  const { currentTenant, showToast, logAction } = useApp();
+  const { currentTenant, updateTenant, users, attendance, leaves, setCurrentView, showToast } = useApp();
 
   const [companyName, setCompanyName] = useState(currentTenant.name);
   const [domain, setDomain] = useState(currentTenant.domain);
@@ -24,19 +19,49 @@ export const SettingsView: React.FC = () => {
   const [enforceMfa, setEnforceMfa] = useState(currentTenant.securitySettings.enforceMfa);
   const [sessionTimeout, setSessionTimeout] = useState(currentTenant.securitySettings.sessionTimeoutMinutes);
   const [ipWhitelist, setIpWhitelist] = useState(currentTenant.securitySettings.ipWhitelistEnabled);
+  const [autoAuthorizePayroll, setAutoAuthorizePayroll] = useState(
+    currentTenant.securitySettings.autoAuthorizePayroll !== false
+  );
+
+  const livePayrollSummary = useMemo(
+    () =>
+      computeTenantPayrollFromAttendanceAndLeaves({
+        tenantId: currentTenant.id,
+        cycleId: `cycle-live-${currentTenant.id}`,
+        users,
+        attendance,
+        leaves,
+      }),
+    [currentTenant.id, users, attendance, leaves]
+  );
+
+  useEffect(() => {
+    setCompanyName(currentTenant.name);
+    setDomain(currentTenant.domain);
+    setCurrency(currentTenant.currency);
+    setTimezone(currentTenant.timezone);
+    setEnforceMfa(currentTenant.securitySettings.enforceMfa);
+    setSessionTimeout(currentTenant.securitySettings.sessionTimeoutMinutes);
+    setIpWhitelist(currentTenant.securitySettings.ipWhitelistEnabled);
+    setAutoAuthorizePayroll(currentTenant.securitySettings.autoAuthorizePayroll !== false);
+  }, [currentTenant]);
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
-    currentTenant.name = companyName;
-    currentTenant.domain = domain;
-    currentTenant.currency = currency;
-    currentTenant.timezone = timezone;
-    currentTenant.securitySettings.enforceMfa = enforceMfa;
-    currentTenant.securitySettings.sessionTimeoutMinutes = Number(sessionTimeout);
-    currentTenant.securitySettings.ipWhitelistEnabled = ipWhitelist;
-
-    logAction('ORG_SETTINGS_UPDATED', `Tenant settings and security parameters updated`, 'medium');
-    showToast('Organization policies and security parameters updated successfully.');
+    updateTenant(currentTenant.id, {
+      name: companyName.trim() || currentTenant.name,
+      domain: domain.trim() || currentTenant.domain,
+      currency,
+      timezone,
+      securitySettings: {
+        ...currentTenant.securitySettings,
+        enforceMfa,
+        sessionTimeoutMinutes: Number(sessionTimeout),
+        ipWhitelistEnabled: ipWhitelist,
+        autoAuthorizePayroll
+      }
+    });
+    showToast(`Organization "${companyName.trim() || currentTenant.name}" updated & synced to cloud database.`);
   };
 
   return (
@@ -137,7 +162,7 @@ export const SettingsView: React.FC = () => {
 
             <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200">
               <div>
-                <p className="text-xs font-bold text-slate-900">Corporate IP Geo-Fencing & Whitelisting</p>
+                <p className="text-xs font-bold text-slate-900">Corporate IP Geo-Fencing &amp; Whitelisting</p>
                 <p className="text-[11px] text-slate-500">Only permit biometric attendance check-in from authorized office IPs or approved VPN</p>
               </div>
               <input
@@ -146,6 +171,52 @@ export const SettingsView: React.FC = () => {
                 onChange={(e) => setIpWhitelist(e.target.checked)}
                 className="w-4 h-4 text-[#4361EE] rounded cursor-pointer"
               />
+            </div>
+
+            <div className="flex items-center justify-between p-3 rounded-xl bg-blue-50/70 border border-blue-200 gap-4">
+              <div>
+                <p className="text-xs font-bold text-[#14213D]">
+                  Auto-Authorize Payroll &amp; Fetch Payslips from Attendance + Leaves
+                </p>
+                <p className="text-[11px] text-slate-600 mt-0.5">
+                  Automatically calculates payslips and total net payout from Attendance Management and Leave Management without manually pressing &ldquo;Authorize Payroll Cycle&rdquo; every time.
+                </p>
+              </div>
+              <input
+                type="checkbox"
+                checked={autoAuthorizePayroll}
+                onChange={(e) => setAutoAuthorizePayroll(e.target.checked)}
+                className="w-4 h-4 text-[#4361EE] rounded cursor-pointer shrink-0"
+              />
+            </div>
+
+            {/* Live Auto-Fetched Payroll Total Preview directly on Security Page */}
+            <div className="p-4 rounded-xl bg-emerald-50/60 border border-emerald-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-1">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-800">
+                  <CreditCard size={14} />
+                  <span>Live Auto-Fetched Payroll Total ({currentTenant.name})</span>
+                </div>
+                <p className="text-[11px] text-emerald-700">
+                  Fetched from {livePayrollSummary.totals.totalAttendanceLogs} attendance log{livePayrollSummary.totals.totalAttendanceLogs === 1 ? '' : 's'} · {livePayrollSummary.totals.totalApprovedPaidLeaveDays}d paid leaves · {livePayrollSummary.totals.totalUnpaidLeaveDays}d unpaid LOP across {livePayrollSummary.totals.employeeCount} staff
+                </p>
+              </div>
+              <div className="flex items-center gap-3 shrink-0">
+                <div className="text-right">
+                  <p className="text-[10px] font-bold uppercase text-emerald-700">Total Amount Given</p>
+                  <p className="text-lg font-extrabold text-emerald-800 tabular-nums">
+                    ₹{livePayrollSummary.totals.totalNet.toLocaleString('en-IN')}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setCurrentView('payroll')}
+                  className="px-3 py-2 text-xs font-bold text-white bg-[#4361EE] hover:bg-blue-700 rounded-lg flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                >
+                  <span>View Payslips</span>
+                  <ArrowRight size={13} />
+                </button>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

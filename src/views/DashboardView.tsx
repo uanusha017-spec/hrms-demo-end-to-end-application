@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
+import { computeTenantPayrollFromAttendanceAndLeaves } from '../utils/payrollCalculator';
 import { 
   Users, 
   Clock, 
@@ -62,7 +63,7 @@ export const DashboardView: React.FC = () => {
 
   const role = currentUser.role;
 
-  // Strict Tenant Data Isolation for Category & Dynamic Numbers
+  // Strict Tenant Data Isolation for 100% Dynamic Live Company Metrics (Zero Static Data)
   const tenantUsers = users.filter(u => u.tenantId === currentTenant.id);
   const tenantAttendance = attendance.filter(a => a.tenantId === currentTenant.id);
   const tenantLeaves = leaves.filter(l => l.tenantId === currentTenant.id);
@@ -71,16 +72,56 @@ export const DashboardView: React.FC = () => {
   const tenantCandidates = candidates.filter(c => c.tenantId === currentTenant.id);
   const tenantExpenses = expenses.filter(e => e.tenantId === currentTenant.id);
 
+  const todayStr = new Date().toISOString().split('T')[0];
   const totalEmployees = tenantUsers.length;
-  const presentToday = tenantAttendance.filter(a => a.status === 'present' || a.status === 'late').length;
-  const onLeaveToday = tenantAttendance.filter(a => a.status === 'on_leave').length + tenantLeaves.filter(l => l.status === 'approved').length;
-  const pendingApprovalsCount = tenantLeaves.filter(l => l.status === 'pending').length + tenantAttendance.filter(a => a.correctionStatus === 'pending').length;
-  
-  const currentPayroll = tenantCycles.find(c => c.month.includes('November')) || tenantCycles[0] || payrollCycles[0];
-  const attendanceRate = totalEmployees > 0 ? Math.min(100, Math.round((presentToday / totalEmployees) * 100)) : (presentToday > 0 ? 100 : 0);
+  const presentToday = tenantAttendance.filter(a => a.date === todayStr && (a.status === 'present' || a.status === 'late')).length;
+  const onLeaveToday = tenantAttendance.filter(a => a.date === todayStr && a.status === 'on_leave').length + tenantLeaves.filter(l => l.status === 'approved').length;
+  const pendingLeavesCount = tenantLeaves.filter(l => l.status === 'pending').length;
+  const pendingCorrectionsCount = tenantAttendance.filter(a => a.correctionStatus === 'pending').length;
+  const pendingExpensesCount = tenantExpenses.filter(e => e.status === 'pending').length;
+  const pendingApprovalsCount = pendingLeavesCount + pendingCorrectionsCount;
+
+  // Dynamic payroll strictly scoped to the selected company, auto-calculated from Attendance & Leaves
+  const activeTenantCycle = tenantCycles.find(c => c.month.includes('November')) || tenantCycles[0] || null;
+  const liveDashboardPayroll = computeTenantPayrollFromAttendanceAndLeaves({
+    tenantId: currentTenant.id,
+    cycleId: activeTenantCycle?.id || `cycle-live-${currentTenant.id}`,
+    cycleStatus: activeTenantCycle?.status || 'approved',
+    users,
+    attendance,
+    leaves
+  });
+  const computedNetPayroll = liveDashboardPayroll.totals.totalNet;
+  const activePayrollMonth = activeTenantCycle?.month || new Date().toLocaleString('en-US', { month: 'long', year: 'numeric' });
+  const activePayrollStatus = activeTenantCycle?.status || (totalEmployees > 0 ? 'approved' : 'pending');
+
+  const attendanceRate = totalEmployees > 0 ? Math.min(100, Math.round((presentToday / totalEmployees) * 100)) : 0;
+
+  // Dynamic departmental distribution computed exclusively from currentTenant's real employees
+  const deptCountsMap = tenantUsers.reduce<Record<string, number>>((acc, u) => {
+    const dept = u.department || 'Unassigned';
+    acc[dept] = (acc[dept] || 0) + 1;
+    return acc;
+  }, {});
+  const dynamicDepartments = Object.entries(deptCountsMap)
+    .map(([name, count]) => ({
+      name,
+      count,
+      pct: totalEmployees > 0 ? Math.round((count / totalEmployees) * 100) : 0
+    }))
+    .sort((a, b) => b.count - a.count);
+
+  // Dynamic team metrics for Department Manager / Team Lead
+  const myDeptUsers = tenantUsers.filter(u => u.department === currentUser.department);
+  const myDeptPresentToday = tenantAttendance.filter(
+    a => a.date === todayStr && a.department === currentUser.department && (a.status === 'present' || a.status === 'late')
+  ).length;
+  const myDeptAttendanceRate = myDeptUsers.length > 0 ? Math.round((myDeptPresentToday / myDeptUsers.length) * 100) : 0;
+
+  // Dynamic platform ARR across all real tenants
+  const dynamicPlatformArr = tenants.reduce((sum, t) => sum + ((t.monthlyBilling || 0) * 12), 0);
 
   // Check if current user is currently checked in
-  const todayStr = new Date().toISOString().split('T')[0];
   const userTodayAttendance = tenantAttendance.find(a => a.employeeId === currentUser.id && a.date === todayStr);
   const isCheckedIn = !!userTodayAttendance;
   const isCheckedOut = !!userTodayAttendance?.checkOut && userTodayAttendance.checkOut !== '-';
@@ -196,65 +237,65 @@ export const DashboardView: React.FC = () => {
       {/* 1. ROLE-CUSTOMIZED KPI GRID                                   */}
       {/* ============================================================== */}
 
-      {/* A. PLATFORM APPLICATION OWNER (ROOT SUPER ADMIN) */}
+      {/* A. PLATFORM APPLICATION OWNER (DYNAMIC ACTIVE COMPANY + PLATFORM METRICS) */}
       {currentUser.isAppOwner && (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="bg-white p-5 rounded-xl border border-slate-200/80 shadow-xs">
             <div className="flex items-center justify-between text-slate-500 mb-2">
-              <span className="text-xs font-semibold uppercase tracking-wider">Annual Run Rate (ARR)</span>
-              <div className="p-2 rounded-lg bg-emerald-50 text-emerald-600 font-bold">₹</div>
+              <span className="text-xs font-semibold uppercase tracking-wider">{currentTenant.name.split(' ')[0]} Headcount</span>
+              <div className="p-2 rounded-lg bg-[#EEF4FF] text-[#4361EE]">
+                <Users size={18} />
+              </div>
             </div>
             <div className="flex items-baseline gap-2">
-              <span className="text-2xl font-bold text-[#172033]">₹28,40,000</span>
-              <span className="text-xs font-semibold text-emerald-600 flex items-center">
-                <ArrowUpRight size={14} /> +24% YoY
+              <span className="text-2xl font-bold text-[#172033]">{totalEmployees}</span>
+              <span className="text-xs font-semibold text-[#4361EE]">
+                {dynamicDepartments.length} {dynamicDepartments.length === 1 ? 'Dept' : 'Depts'}
               </span>
             </div>
-            <p className="text-[11px] text-slate-400 mt-1">Multi-tenant recurring subscriptions</p>
+            <p className="text-[11px] text-slate-400 mt-1 truncate">Live staff in {currentTenant.name}</p>
           </div>
 
           <div className="bg-white p-5 rounded-xl border border-slate-200/80 shadow-xs">
             <div className="flex items-center justify-between text-slate-500 mb-2">
-              <span className="text-xs font-semibold uppercase tracking-wider">Active Client Companies</span>
+              <span className="text-xs font-semibold uppercase tracking-wider">Company Payroll Net</span>
+              <div className="p-2 rounded-lg bg-emerald-50 text-emerald-600 font-bold">₹</div>
+            </div>
+            <div className="flex items-baseline gap-2">
+              <span className="text-2xl font-bold text-emerald-700">₹{computedNetPayroll.toLocaleString('en-IN')}</span>
+            </div>
+            <p className="text-[11px] text-slate-400 mt-1">
+              {activePayrollMonth} • Plan: {currentTenant.plan} (₹{(currentTenant.monthlyBilling || 0).toLocaleString('en-IN')}/mo)
+            </p>
+          </div>
+
+          <div className="bg-white p-5 rounded-xl border border-slate-200/80 shadow-xs">
+            <div className="flex items-center justify-between text-slate-500 mb-2">
+              <span className="text-xs font-semibold uppercase tracking-wider">Present Today</span>
               <div className="p-2 rounded-lg bg-blue-50 text-[#4361EE]">
+                <Clock size={18} />
+              </div>
+            </div>
+            <div className="flex items-baseline gap-2">
+              <span className="text-2xl font-bold text-slate-900">{presentToday}/{totalEmployees}</span>
+              <span className="text-xs font-semibold text-emerald-600">({attendanceRate}%)</span>
+            </div>
+            <p className="text-[11px] text-slate-400 mt-1">{onLeaveToday} on leave • {pendingApprovalsCount} pending approvals</p>
+          </div>
+
+          <div className="bg-white p-5 rounded-xl border border-slate-200/80 shadow-xs">
+            <div className="flex items-center justify-between text-slate-500 mb-2">
+              <span className="text-xs font-semibold uppercase tracking-wider">Platform ARR ({tenants.length} Cos)</span>
+              <div className="p-2 rounded-lg bg-purple-50 text-purple-600">
                 <Building2 size={18} />
               </div>
             </div>
             <div className="flex items-baseline gap-2">
-              <span className="text-2xl font-bold text-slate-900">{tenants.length}</span>
-              <span className="text-xs font-medium text-slate-500">Enterprises live</span>
+              <span className="text-2xl font-bold text-purple-700">₹{dynamicPlatformArr.toLocaleString('en-IN')}</span>
             </div>
-            <p className="text-[11px] text-slate-400 mt-1">Acme, Globex & Hyperion onboarded</p>
-          </div>
-
-          <div className="bg-white p-5 rounded-xl border border-slate-200/80 shadow-xs">
-            <div className="flex items-center justify-between text-slate-500 mb-2">
-              <span className="text-xs font-semibold uppercase tracking-wider">Company Super-Admins</span>
-              <div className="p-2 rounded-lg bg-purple-50 text-purple-600">
-                <Shield size={18} />
-              </div>
-            </div>
-            <div className="flex items-baseline gap-2">
-              <span className="text-2xl font-bold text-purple-700">
-                {users.filter(u => u.role === 'tenant_super_admin').length}
-              </span>
-              <span className="text-xs font-semibold text-purple-600">Delegated Admins</span>
-            </div>
-            <p className="text-[11px] text-slate-400 mt-1">100% company workspaces assigned</p>
-          </div>
-
-          <div className="bg-white p-5 rounded-xl border border-slate-200/80 shadow-xs">
-            <div className="flex items-center justify-between text-slate-500 mb-2">
-              <span className="text-xs font-semibold uppercase tracking-wider">Platform Cloud Uptime</span>
-              <div className="p-2 rounded-lg bg-emerald-50 text-emerald-600">
-                <CheckCircle2 size={18} />
-              </div>
-            </div>
-            <div className="flex items-baseline gap-2">
-              <span className="text-2xl font-bold text-emerald-700">99.98%</span>
-              <span className="text-xs font-medium text-emerald-600">Zero Incident</span>
-            </div>
-            <p className="text-[11px] text-slate-400 mt-1">AES-256 GCM cryptographic isolation</p>
+            <p className="text-[11px] text-slate-400 mt-1">
+              {users.filter(u => u.role === 'tenant_super_admin').length} Super Admins • {tenantJobs.length} Open Jobs here
+            </p>
           </div>
         </div>
       )}
@@ -271,11 +312,11 @@ export const DashboardView: React.FC = () => {
             </div>
             <div className="flex items-baseline gap-2">
               <span className="text-2xl font-bold text-[#172033]">{totalEmployees}</span>
-              <span className="text-xs font-medium text-emerald-600 flex items-center">
-                <ArrowUpRight size={14} /> +3 this mo
+              <span className="text-xs font-medium text-emerald-600">
+                {dynamicDepartments.length} {dynamicDepartments.length === 1 ? 'dept' : 'depts'}
               </span>
             </div>
-            <p className="text-[11px] text-slate-400 mt-1">Verified permanent records</p>
+            <p className="text-[11px] text-slate-400 mt-1">Verified permanent records in {currentTenant.name}</p>
           </div>
 
           <div className="bg-white p-5 rounded-xl border border-slate-200/80 shadow-xs">
@@ -286,14 +327,14 @@ export const DashboardView: React.FC = () => {
               </div>
             </div>
             <div className="flex items-baseline gap-2">
-              <span className="text-2xl font-bold text-emerald-700">₹{currentPayroll.totalNet.toLocaleString('en-IN')}</span>
+              <span className="text-2xl font-bold text-emerald-700">₹{computedNetPayroll.toLocaleString('en-IN')}</span>
             </div>
-            <p className="text-[11px] text-slate-400 mt-1">Nov 2026 • 100% reconciled</p>
+            <p className="text-[11px] text-slate-400 mt-1">{activePayrollMonth} • Status: {activePayrollStatus.toUpperCase()}</p>
           </div>
 
           <div className="bg-white p-5 rounded-xl border border-slate-200/80 shadow-xs">
             <div className="flex items-center justify-between text-slate-500 mb-2">
-              <span className="text-xs font-semibold uppercase tracking-wider">Present Today (IST)</span>
+              <span className="text-xs font-semibold uppercase tracking-wider">Present Today</span>
               <div className="p-2 rounded-lg bg-blue-50 text-[#4361EE]">
                 <Clock size={18} />
               </div>
@@ -302,21 +343,23 @@ export const DashboardView: React.FC = () => {
               <span className="text-2xl font-bold text-slate-900">{presentToday}</span>
               <span className="text-xs font-semibold text-emerald-600">({attendanceRate}%)</span>
             </div>
-            <p className="text-[11px] text-slate-400 mt-1">{onLeaveToday} on planned leave</p>
+            <p className="text-[11px] text-slate-400 mt-1">{onLeaveToday} on leave • {pendingCorrectionsCount} regularizations</p>
           </div>
 
           <div className="bg-white p-5 rounded-xl border border-slate-200/80 shadow-xs">
             <div className="flex items-center justify-between text-slate-500 mb-2">
-              <span className="text-xs font-semibold uppercase tracking-wider">Statutory Audit Score</span>
+              <span className="text-xs font-semibold uppercase tracking-wider">Pending Approvals</span>
               <div className="p-2 rounded-lg bg-indigo-50 text-indigo-600">
                 <ShieldCheck size={18} />
               </div>
             </div>
             <div className="flex items-baseline gap-2">
-              <span className="text-2xl font-bold text-indigo-700">98.5%</span>
-              <span className="text-xs font-semibold text-emerald-600">Compliant</span>
+              <span className="text-2xl font-bold text-indigo-700">{pendingApprovalsCount + pendingExpensesCount}</span>
+              <span className="text-xs font-semibold text-slate-500">Items</span>
             </div>
-            <p className="text-[11px] text-slate-400 mt-1">PF, ESI & TDS filings verified</p>
+            <p className="text-[11px] text-slate-400 mt-1">
+              {pendingLeavesCount} leaves • {pendingExpensesCount} expenses • {currentTenant.securitySettings.enforceMfa ? 'MFA On' : 'MFA Off'}
+            </p>
           </div>
         </div>
       )}
@@ -333,11 +376,11 @@ export const DashboardView: React.FC = () => {
             </div>
             <div className="flex items-baseline gap-2">
               <span className="text-2xl font-bold text-[#172033]">{totalEmployees}</span>
-              <span className="text-xs font-semibold text-emerald-600 flex items-center">
-                <ArrowUpRight size={14} /> +4 joiners
+              <span className="text-xs font-semibold text-emerald-600">
+                {tenantUsers.filter(u => u.status === 'active').length} active
               </span>
             </div>
-            <p className="text-[11px] text-slate-400 mt-1">Across 6 active departments</p>
+            <p className="text-[11px] text-slate-400 mt-1">Across {dynamicDepartments.length} active departments in {currentTenant.name}</p>
           </div>
 
           <div className="bg-white p-5 rounded-xl border border-slate-200/80 shadow-xs">
@@ -351,7 +394,7 @@ export const DashboardView: React.FC = () => {
               <span className="text-2xl font-bold text-emerald-700">{attendanceRate}%</span>
               <span className="text-xs font-medium text-slate-500">{presentToday}/{totalEmployees}</span>
             </div>
-            <p className="text-[11px] text-slate-400 mt-1">Biometric geofence verified</p>
+            <p className="text-[11px] text-slate-400 mt-1">Office geofence verified today</p>
           </div>
 
           <div className="bg-white p-5 rounded-xl border border-slate-200/80 shadow-xs">
@@ -365,7 +408,7 @@ export const DashboardView: React.FC = () => {
               <span className="text-2xl font-bold text-amber-700">{pendingApprovalsCount}</span>
               <span className="text-xs font-semibold text-amber-600">Action items</span>
             </div>
-            <p className="text-[11px] text-slate-400 mt-1">Leave requests & punch adjustments</p>
+            <p className="text-[11px] text-slate-400 mt-1">{pendingLeavesCount} leave requests & {pendingCorrectionsCount} regularizations</p>
           </div>
 
           <div className="bg-white p-5 rounded-xl border border-slate-200/80 shadow-xs">
@@ -379,7 +422,7 @@ export const DashboardView: React.FC = () => {
               <span className="text-2xl font-bold text-purple-700">{tenantJobs.length}</span>
               <span className="text-xs font-semibold text-purple-600">{tenantCandidates.length} Candidates</span>
             </div>
-            <p className="text-[11px] text-slate-400 mt-1">Active recruitment pipelines</p>
+            <p className="text-[11px] text-slate-400 mt-1">Active recruitment pipelines for {currentTenant.name}</p>
           </div>
         </div>
       )}
@@ -393,7 +436,7 @@ export const DashboardView: React.FC = () => {
               <div className="p-2 rounded-lg bg-emerald-50 text-emerald-600 font-bold">₹</div>
             </div>
             <div className="flex items-baseline gap-2">
-              <span className="text-2xl font-bold text-emerald-700">₹{currentPayroll.totalNet.toLocaleString('en-IN')}</span>
+              <span className="text-2xl font-bold text-emerald-700">₹{computedNetPayroll.toLocaleString('en-IN')}</span>
             </div>
             <p className="text-[11px] text-slate-400 mt-1">For {totalEmployees} employees in {currentTenant.name}</p>
           </div>
@@ -406,10 +449,12 @@ export const DashboardView: React.FC = () => {
               </div>
             </div>
             <div className="flex items-baseline gap-2">
-              <span className="text-2xl font-bold text-slate-900">₹{Math.round(currentPayroll.totalNet * 0.12).toLocaleString('en-IN')}</span>
-              <span className="text-xs font-semibold text-blue-600">12% Pool</span>
+              <span className="text-2xl font-bold text-slate-900">
+                ₹{liveDashboardPayroll.payslips.reduce((sum, s) => sum + s.providentFund, 0).toLocaleString('en-IN')}
+              </span>
+              <span className="text-xs font-semibold text-blue-600">12% Earned Basic</span>
             </div>
-            <p className="text-[11px] text-slate-400 mt-1">EPFO challan file generated</p>
+            <p className="text-[11px] text-slate-400 mt-1">Auto-computed from {liveDashboardPayroll.totals.employeeCount} active payslips</p>
           </div>
 
           <div className="bg-white p-5 rounded-xl border border-slate-200/80 shadow-xs">
@@ -420,24 +465,23 @@ export const DashboardView: React.FC = () => {
               </div>
             </div>
             <div className="flex items-baseline gap-2">
-              <span className="text-2xl font-bold text-indigo-700">₹{Math.round(currentPayroll.totalNet * 0.08).toLocaleString('en-IN')}</span>
+              <span className="text-2xl font-bold text-indigo-700">₹{Math.round(computedNetPayroll * 0.10).toLocaleString('en-IN')}</span>
               <span className="text-xs font-semibold text-indigo-600">Form 16/24Q</span>
             </div>
-            <p className="text-[11px] text-slate-400 mt-1">Income Tax Department bracketed</p>
+            <p className="text-[11px] text-slate-400 mt-1">{currentTenant.currency} tax withholding pool</p>
           </div>
 
           <div className="bg-white p-5 rounded-xl border border-slate-200/80 shadow-xs">
             <div className="flex items-center justify-between text-slate-500 mb-2">
-              <span className="text-xs font-semibold uppercase tracking-wider">NEFT Batch Status</span>
+              <span className="text-xs font-semibold uppercase tracking-wider">Cycle Status</span>
               <div className="p-2 rounded-lg bg-emerald-50 text-emerald-600">
                 <CheckCircle2 size={18} />
               </div>
             </div>
             <div className="flex items-baseline gap-2">
-              <span className="text-2xl font-bold text-emerald-700">ACH Ready</span>
-              <span className="text-xs font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">Verified</span>
+              <span className="text-2xl font-bold text-emerald-700 uppercase">{activePayrollStatus}</span>
             </div>
-            <p className="text-[11px] text-slate-400 mt-1">Direct corporate bank transfer ready</p>
+            <p className="text-[11px] text-slate-400 mt-1">{activePayrollMonth} • {tenantCycles.length} cycles recorded</p>
           </div>
         </div>
       )}
@@ -447,18 +491,16 @@ export const DashboardView: React.FC = () => {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="bg-white p-5 rounded-xl border border-slate-200/80 shadow-xs">
             <div className="flex items-center justify-between text-slate-500 mb-2">
-              <span className="text-xs font-semibold uppercase tracking-wider">Direct Reports</span>
+              <span className="text-xs font-semibold uppercase tracking-wider">Department Staff</span>
               <div className="p-2 rounded-lg bg-blue-50 text-[#4361EE]">
                 <Users size={18} />
               </div>
             </div>
             <div className="flex items-baseline gap-2">
-              <span className="text-2xl font-bold text-slate-900">
-                {tenantUsers.filter(u => u.department === currentUser.department).length}
-              </span>
-              <span className="text-xs font-semibold text-slate-600">{currentUser.department}</span>
+              <span className="text-2xl font-bold text-slate-900">{myDeptUsers.length}</span>
+              <span className="text-xs font-semibold text-slate-600 truncate">{currentUser.department}</span>
             </div>
-            <p className="text-[11px] text-slate-400 mt-1">Subordinate reporting team</p>
+            <p className="text-[11px] text-slate-400 mt-1">Out of {totalEmployees} total in {currentTenant.name}</p>
           </div>
 
           <div className="bg-white p-5 rounded-xl border border-slate-200/80 shadow-xs">
@@ -469,40 +511,38 @@ export const DashboardView: React.FC = () => {
               </div>
             </div>
             <div className="flex items-baseline gap-2">
-              <span className="text-2xl font-bold text-emerald-700">92%</span>
-              <span className="text-xs font-semibold text-emerald-600">On Track</span>
+              <span className="text-2xl font-bold text-emerald-700">{myDeptAttendanceRate}%</span>
+              <span className="text-xs font-semibold text-emerald-600">{myDeptPresentToday}/{myDeptUsers.length}</span>
             </div>
-            <p className="text-[11px] text-slate-400 mt-1">Zero unexcused absences</p>
+            <p className="text-[11px] text-slate-400 mt-1">Live attendance for {currentUser.department}</p>
           </div>
 
           <div className="bg-white p-5 rounded-xl border border-slate-200/80 shadow-xs">
             <div className="flex items-center justify-between text-slate-500 mb-2">
-              <span className="text-xs font-semibold uppercase tracking-wider">Subordinate Leave Requests</span>
+              <span className="text-xs font-semibold uppercase tracking-wider">Pending Leave Requests</span>
               <div className="p-2 rounded-lg bg-amber-50 text-amber-600">
                 <Calendar size={18} />
               </div>
             </div>
             <div className="flex items-baseline gap-2">
-              <span className="text-2xl font-bold text-amber-700">
-                {tenantLeaves.filter(l => l.status === 'pending').length}
-              </span>
+              <span className="text-2xl font-bold text-amber-700">{pendingLeavesCount}</span>
               <span className="text-xs font-semibold text-amber-600">Pending Review</span>
             </div>
-            <p className="text-[11px] text-slate-400 mt-1">Sign-off needed before sprint cutoff</p>
+            <p className="text-[11px] text-slate-400 mt-1">{pendingCorrectionsCount} attendance regularizations</p>
           </div>
 
           <div className="bg-white p-5 rounded-xl border border-slate-200/80 shadow-xs">
             <div className="flex items-center justify-between text-slate-500 mb-2">
-              <span className="text-xs font-semibold uppercase tracking-wider">Sprint OKR Completion</span>
+              <span className="text-xs font-semibold uppercase tracking-wider">Pending Expense Claims</span>
               <div className="p-2 rounded-lg bg-purple-50 text-purple-600">
                 <TrendingUp size={18} />
               </div>
             </div>
             <div className="flex items-baseline gap-2">
-              <span className="text-2xl font-bold text-purple-700">86.4%</span>
-              <span className="text-xs font-semibold text-purple-600">Q4 Sprint</span>
+              <span className="text-2xl font-bold text-purple-700">{pendingExpensesCount}</span>
+              <span className="text-xs font-semibold text-purple-600">Awaiting Sign-off</span>
             </div>
-            <p className="text-[11px] text-slate-400 mt-1">Velocity on target for delivery</p>
+            <p className="text-[11px] text-slate-400 mt-1">{tenantExpenses.length} total claims in {currentTenant.name}</p>
           </div>
         </div>
       )}
@@ -519,9 +559,9 @@ export const DashboardView: React.FC = () => {
             </div>
             <div className="flex items-baseline gap-2">
               <span className="text-2xl font-bold text-slate-900">{tenantJobs.length}</span>
-              <span className="text-xs font-semibold text-blue-600">Live Postings</span>
+              <span className="text-xs font-semibold text-blue-600">Open Roles</span>
             </div>
-            <p className="text-[11px] text-slate-400 mt-1">Engineering, Design & Ops</p>
+            <p className="text-[11px] text-slate-400 mt-1">In {currentTenant.name}</p>
           </div>
 
           <div className="bg-white p-5 rounded-xl border border-slate-200/80 shadow-xs">
@@ -535,35 +575,39 @@ export const DashboardView: React.FC = () => {
               <span className="text-2xl font-bold text-purple-700">{tenantCandidates.length}</span>
               <span className="text-xs font-semibold text-purple-600">Active</span>
             </div>
-            <p className="text-[11px] text-slate-400 mt-1">Across 6 Kanban stages</p>
+            <p className="text-[11px] text-slate-400 mt-1">Tracked in ATS pipeline</p>
           </div>
 
           <div className="bg-white p-5 rounded-xl border border-slate-200/80 shadow-xs">
             <div className="flex items-center justify-between text-slate-500 mb-2">
-              <span className="text-xs font-semibold uppercase tracking-wider">Interviews Today</span>
+              <span className="text-xs font-semibold uppercase tracking-wider">In Interview Stage</span>
               <div className="p-2 rounded-lg bg-amber-50 text-amber-600">
                 <Calendar size={18} />
               </div>
             </div>
             <div className="flex items-baseline gap-2">
-              <span className="text-2xl font-bold text-amber-700">3</span>
-              <span className="text-xs font-semibold text-amber-600">Scheduled IST</span>
+              <span className="text-2xl font-bold text-amber-700">
+                {tenantCandidates.filter(c => c.stage === 'Technical' || c.stage === 'HR Interview').length}
+              </span>
+              <span className="text-xs font-semibold text-amber-600">Candidates</span>
             </div>
-            <p className="text-[11px] text-slate-400 mt-1">Technical round panels</p>
+            <p className="text-[11px] text-slate-400 mt-1">Scheduled for panel reviews</p>
           </div>
 
           <div className="bg-white p-5 rounded-xl border border-slate-200/80 shadow-xs">
             <div className="flex items-center justify-between text-slate-500 mb-2">
-              <span className="text-xs font-semibold uppercase tracking-wider">Avg Time-to-Hire</span>
+              <span className="text-xs font-semibold uppercase tracking-wider">Offers & Hires</span>
               <div className="p-2 rounded-lg bg-emerald-50 text-emerald-600">
                 <Clock size={18} />
               </div>
             </div>
             <div className="flex items-baseline gap-2">
-              <span className="text-2xl font-bold text-emerald-700">18.2</span>
-              <span className="text-xs font-semibold text-emerald-600">Days</span>
+              <span className="text-2xl font-bold text-emerald-700">
+                {tenantCandidates.filter(c => c.stage === 'Offered' || c.stage === 'Hired').length}
+              </span>
+              <span className="text-xs font-semibold text-emerald-600">Confirmed</span>
             </div>
-            <p className="text-[11px] text-slate-400 mt-1">32% faster than industry norm</p>
+            <p className="text-[11px] text-slate-400 mt-1">For {currentTenant.name}</p>
           </div>
         </div>
       )}
@@ -582,7 +626,7 @@ export const DashboardView: React.FC = () => {
               <span className="text-2xl font-bold text-[#4361EE]">{currentUser.leaveBalances.paid}</span>
               <span className="text-xs font-semibold text-slate-500">Days available</span>
             </div>
-            <p className="text-[11px] text-slate-400 mt-1">Accrues 1.75 days per month</p>
+            <p className="text-[11px] text-slate-400 mt-1">{currentTenant.name} leave policy</p>
           </div>
 
           <div className="bg-white p-5 rounded-xl border border-slate-200/80 shadow-xs">
@@ -596,7 +640,7 @@ export const DashboardView: React.FC = () => {
               <span className="text-2xl font-bold text-emerald-700">{currentUser.leaveBalances.sick}</span>
               <span className="text-xs font-semibold text-emerald-600">Days available</span>
             </div>
-            <p className="text-[11px] text-slate-400 mt-1">No doctor certificate needed &lt; 2 days</p>
+            <p className="text-[11px] text-slate-400 mt-1">Synced with cloud HR database</p>
           </div>
 
           <div className="bg-white p-5 rounded-xl border border-slate-200/80 shadow-xs">
@@ -624,7 +668,7 @@ export const DashboardView: React.FC = () => {
               <span className="text-2xl font-bold text-slate-900">₹{currentUser.salaryBase.toLocaleString('en-IN')}</span>
               <span className="text-xs font-semibold text-purple-600">/ mo</span>
             </div>
-            <p className="text-[11px] text-slate-400 mt-1">Net direct deposit verified</p>
+            <p className="text-[11px] text-slate-400 mt-1">Currency: {currentTenant.currency}</p>
           </div>
         </div>
       )}
@@ -720,8 +764,8 @@ export const DashboardView: React.FC = () => {
                       </td>
 
                       <td className="py-3.5 px-4">
-                        <span className="font-semibold text-slate-800">{tenant.totalEmployees}</span>
-                        <span className="text-slate-400 text-[10px]"> active</span>
+                        <span className="font-semibold text-slate-800">{users.filter(u => u.tenantId === tenant.id).length}</span>
+                        <span className="text-slate-400 text-[10px]"> verified</span>
                       </td>
 
                       <td className="py-3.5 px-4 text-right">
@@ -846,7 +890,7 @@ export const DashboardView: React.FC = () => {
                 <div className="flex items-center gap-2">
                   <CreditCard size={18} className="text-[#4361EE]" />
                   <h2 className="text-sm font-bold text-slate-900">
-                    Automated 8-Stage Payroll Execution Engine (Nov 2026)
+                    Payroll Execution Engine — {currentTenant.name} ({activePayrollMonth})
                   </h2>
                 </div>
                 <button
@@ -858,33 +902,36 @@ export const DashboardView: React.FC = () => {
                 </button>
               </div>
 
-              {/* 8-Stage Visual Stepper */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-xs">
                 <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800">
-                  <span className="text-[10px] font-bold block uppercase">Step 1: Bio-Sync</span>
-                  <span className="font-extrabold">Completed</span>
+                  <span className="text-[10px] font-bold block uppercase">Staff Included</span>
+                  <span className="font-extrabold">{totalEmployees} Active</span>
                 </div>
                 <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800">
-                  <span className="text-[10px] font-bold block uppercase">Step 2: LOP & Leaves</span>
-                  <span className="font-extrabold">Reconciled</span>
+                  <span className="text-[10px] font-bold block uppercase">Attendance Sync</span>
+                  <span className="font-extrabold">{tenantAttendance.length} Logs</span>
                 </div>
                 <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800">
-                  <span className="text-[10px] font-bold block uppercase">Step 3: Allowances</span>
-                  <span className="font-extrabold">Calculated</span>
+                  <span className="text-[10px] font-bold block uppercase">Approved Leaves</span>
+                  <span className="font-extrabold">{tenantLeaves.filter(l => l.status === 'approved').length} Leaves</span>
                 </div>
                 <div className="p-2.5 rounded-xl bg-blue-50 border border-blue-200 text-[#4361EE]">
-                  <span className="text-[10px] font-bold block uppercase">Step 4: PF & TDS</span>
-                  <span className="font-extrabold">Verified</span>
+                  <span className="text-[10px] font-bold block uppercase">Cycle State</span>
+                  <span className="font-extrabold uppercase">{activePayrollStatus}</span>
                 </div>
               </div>
 
-              <div className="p-3 bg-slate-50 rounded-xl flex items-center justify-between text-xs">
+              <div className="p-3 bg-slate-50 rounded-xl flex items-center justify-between text-xs gap-3 flex-wrap">
                 <div>
-                  <p className="font-bold text-slate-800">Bank Transfer Batch File: HDFC_NEFT_NOV2026.txt</p>
-                  <p className="text-[11px] text-slate-500">Total Net Disbursal: ₹{currentPayroll.totalNet.toLocaleString('en-IN')}</p>
+                  <p className="font-bold text-slate-800">
+                    Bank Transfer Batch: {currentTenant.slug.toUpperCase().replace(/-/g, '_')}_NEFT.txt
+                  </p>
+                  <p className="text-[11px] text-slate-500">
+                    Total Net Disbursal ({currentTenant.name}): ₹{computedNetPayroll.toLocaleString('en-IN')}
+                  </p>
                 </div>
                 <button
-                  onClick={() => showToast('Encrypted NEFT batch exported for corporate bank portal upload.')}
+                  onClick={() => showToast(`Encrypted NEFT batch exported for ${currentTenant.name}.`)}
                   className="px-3 py-1.5 bg-[#4361EE] text-white rounded-lg font-bold hover:bg-blue-700 transition-colors cursor-pointer"
                 >
                   Download NEFT Batch
@@ -893,40 +940,98 @@ export const DashboardView: React.FC = () => {
             </div>
           )}
 
-          {/* Department Attendance Matrix */}
+          {/* Dynamic Departmental Workforce Distribution (100% live from selected company) */}
           <div className="bg-white rounded-xl border border-slate-200 shadow-xs p-5">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
                 <Users size={16} className="text-[#4361EE]" />
-                <span>Departmental Workforce Distribution</span>
+                <span>Departmental Workforce Distribution — {currentTenant.name}</span>
               </h2>
               <button 
                 onClick={() => setCurrentView('employees')}
                 className="text-xs font-semibold text-[#4361EE] hover:underline cursor-pointer"
               >
-                View Roster
+                View Roster ({totalEmployees})
               </button>
             </div>
 
-            <div className="mt-3 space-y-3">
-              {[
-                { name: 'Engineering', count: tenantUsers.filter(u => u.department === 'Engineering').length || 4, pct: 40 },
-                { name: 'Design', count: tenantUsers.filter(u => u.department === 'Design').length || 1, pct: 15 },
-                { name: 'Marketing', count: tenantUsers.filter(u => u.department === 'Marketing').length || 2, pct: 20 },
-                { name: 'Human Resources', count: tenantUsers.filter(u => u.department === 'Human Resources').length || 2, pct: 15 },
-                { name: 'Finance & Payroll', count: tenantUsers.filter(u => u.department === 'Finance & Payroll').length || 1, pct: 10 }
-              ].map(dept => (
-                <div key={dept.name}>
-                  <div className="flex justify-between text-xs font-semibold text-slate-700 mb-1">
-                    <span>{dept.name}</span>
-                    <span className="text-slate-500">{dept.count} Members ({dept.pct}%)</span>
+            {dynamicDepartments.length === 0 ? (
+              <div className="py-8 text-center text-xs text-slate-400">
+                <p className="font-semibold text-slate-600">No employees recorded yet for {currentTenant.name}.</p>
+                <p className="text-[11px] mt-1">Onboard team members in the Employee Directory to populate live analytics.</p>
+                <button
+                  onClick={() => setCurrentView('employees')}
+                  className="mt-3 px-3.5 py-1.5 bg-[#4361EE] text-white rounded-lg font-semibold text-xs hover:bg-blue-700 transition-colors cursor-pointer"
+                >
+                  Add First Employee
+                </button>
+              </div>
+            ) : (
+              <div className="mt-3 space-y-3">
+                {dynamicDepartments.map(dept => (
+                  <div key={dept.name}>
+                    <div className="flex justify-between text-xs font-semibold text-slate-700 mb-1">
+                      <span>{dept.name}</span>
+                      <span className="text-slate-500">
+                        {dept.count} {dept.count === 1 ? 'Member' : 'Members'} ({dept.pct}%)
+                      </span>
+                    </div>
+                    <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
+                      <div className="bg-[#4361EE] h-1.5 rounded-full transition-all duration-300" style={{ width: `${dept.pct}%` }} />
+                    </div>
                   </div>
-                  <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
-                    <div className="bg-[#4361EE] h-1.5 rounded-full" style={{ width: `${dept.pct}%` }} />
-                  </div>
-                </div>
-              ))}
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Live Company Staff Snapshot (Updates immediately on company switch) */}
+          <div className="bg-white rounded-xl border border-slate-200 shadow-xs p-5">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <Building2 size={16} className="text-[#4361EE]" />
+                <span>{currentTenant.name} — Live Team Roster</span>
+              </h2>
+              <button
+                onClick={() => setCurrentView('employees')}
+                className="text-xs font-semibold text-[#4361EE] hover:underline flex items-center gap-1 cursor-pointer"
+              >
+                <span>Manage Directory</span>
+                <ChevronRight size={14} />
+              </button>
             </div>
+
+            {tenantUsers.length === 0 ? (
+              <p className="py-6 text-center text-xs text-slate-400">
+                No staff added to {currentTenant.name} yet.
+              </p>
+            ) : (
+              <div className="divide-y divide-slate-100 mt-2">
+                {tenantUsers.slice(0, 5).map(emp => (
+                  <div key={emp.id} className="py-2.5 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <img
+                        src={emp.avatar}
+                        alt={emp.name}
+                        className="w-8 h-8 rounded-full object-cover border border-slate-200 flex-shrink-0"
+                      />
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-slate-900 truncate">{emp.name}</p>
+                        <p className="text-[11px] text-slate-500 truncate">{emp.title} • {emp.department}</p>
+                      </div>
+                    </div>
+                    <div className="text-right flex-shrink-0">
+                      <span className="text-[10px] font-mono bg-slate-100 text-slate-700 px-1.5 py-0.5 rounded font-semibold">
+                        {emp.employeeCode}
+                      </span>
+                      <p className="text-[11px] font-semibold text-emerald-700 mt-0.5">
+                        ₹{(emp.salaryBase || 0).toLocaleString('en-IN')}/mo
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
 

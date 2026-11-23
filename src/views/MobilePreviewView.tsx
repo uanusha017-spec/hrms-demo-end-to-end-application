@@ -1,5 +1,11 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
+import {
+  computeTenantPayrollFromAttendanceAndLeaves,
+  extractMonthKeyFromPayslip,
+  formatMonthKeyLabel,
+  getCurrentMonthKey
+} from '../utils/payrollCalculator';
 import { 
   Smartphone, 
   Clock, 
@@ -22,6 +28,7 @@ export const MobilePreviewView: React.FC = () => {
   const { 
     currentUser, 
     currentTenant, 
+    users,
     attendance, 
     leaves, 
     payslips, 
@@ -37,11 +44,33 @@ export const MobilePreviewView: React.FC = () => {
   const [leaveReason, setLeaveReason] = useState('');
 
   const todayStr = new Date().toISOString().split('T')[0];
-  const userToday = attendance.find(a => a.employeeId === currentUser.id && a.date === todayStr);
+  const userToday = attendance.find(a => a.employeeId === currentUser.id && a.tenantId === currentTenant.id && a.date === todayStr);
   const isCheckedIn = !!userToday;
   const isCheckedOut = !!userToday?.checkOut && userToday.checkOut !== '-';
 
-  const userPayslips = payslips.filter(p => p.employeeId === currentUser.id);
+  const currentMonthKey = getCurrentMonthKey();
+  const liveMobilePayroll = computeTenantPayrollFromAttendanceAndLeaves({
+    tenantId: currentTenant.id,
+    monthKey: currentMonthKey,
+    users,
+    attendance,
+    leaves
+  });
+  const liveUserSlip = liveMobilePayroll.payslips.find(p => p.employeeId === currentUser.id);
+  const storedUserSlips = payslips
+    .filter(p => p.employeeId === currentUser.id && p.tenantId === currentTenant.id)
+    .map(p => {
+      const mKey = extractMonthKeyFromPayslip(p);
+      return { ...p, monthKey: mKey, monthLabel: p.monthLabel || formatMonthKeyLabel(mKey) };
+    });
+
+  const monthlySlipMap = new Map(storedUserSlips.map(s => [s.monthKey, s]));
+  if (liveUserSlip) {
+    monthlySlipMap.set(currentMonthKey, liveUserSlip);
+  }
+  const userPayslips = Array.from(monthlySlipMap.values()).sort((a, b) =>
+    (b.monthKey || '').localeCompare(a.monthKey || '')
+  );
 
   const handleMobileApplyLeave = (e: React.FormEvent) => {
     e.preventDefault();
@@ -264,18 +293,22 @@ export const MobilePreviewView: React.FC = () => {
 
             {mobileTab === 'payslips' && (
               <div className="space-y-3">
-                <h4 className="text-xs font-bold text-slate-900">Official Payslips</h4>
+                <h4 className="text-xs font-bold text-slate-900">Monthly Stored Payslips</h4>
                 <div className="space-y-2">
                   {userPayslips.map(p => (
                     <div key={p.id} className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-xs space-y-2">
-                      <div className="flex items-center justify-between">
+                      <div className="flex items-center justify-between gap-2">
                         <div>
-                          <p className="text-xs font-bold text-slate-800">November 2026</p>
-                          <p className="text-[10px] text-slate-400">Net: ${p.netPayable.toLocaleString()}</p>
+                          <p className="text-xs font-bold text-slate-800">
+                            {p.monthLabel || formatMonthKeyLabel(p.monthKey || currentMonthKey)}
+                          </p>
+                          <p className="text-[10px] text-slate-500">
+                            Net: <strong className="text-emerald-700">₹{p.netPayable.toLocaleString('en-IN')}</strong> · {p.paidDays}/{p.workingDays}d
+                          </p>
                         </div>
                         <button
-                          onClick={() => showToast('PDF Payslip saved to mobile downloads.')}
-                          className="px-2.5 py-1 text-[10px] font-bold text-[#4361EE] bg-blue-50 rounded-lg flex items-center gap-1"
+                          onClick={() => showToast(`${p.monthLabel || 'Monthly'} payslip saved to mobile downloads.`)}
+                          className="px-2.5 py-1 text-[10px] font-bold text-[#4361EE] bg-blue-50 rounded-lg flex items-center gap-1 cursor-pointer"
                         >
                           <Download size={11} />
                           <span>PDF</span>

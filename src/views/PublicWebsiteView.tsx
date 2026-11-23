@@ -20,6 +20,7 @@ import {
 import confetti from 'canvas-confetti';
 import { BookDemoModal } from '../components/BookDemoModal';
 import { DispatchedEmailModal } from '../components/DispatchedEmailModal';
+import { PublicLegalPages, PublicPortalPage } from '../components/PublicLegalPages';
 import { 
   FileText, 
   Mail, 
@@ -31,7 +32,8 @@ import {
   AlertTriangle,
   Inbox,
   ExternalLink,
-  X
+  X,
+  Menu
 } from 'lucide-react';
 
 export const PublicWebsiteView: React.FC = () => {
@@ -44,9 +46,31 @@ export const PublicWebsiteView: React.FC = () => {
     setActiveDispatchedEmailModal
   } = useApp();
 
+  const [activePortalPage, setActivePortalPage] = useState<PublicPortalPage>('home');
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [activeFaq, setActiveFaq] = useState<number | null>(0);
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'annual'>('annual');
   const [trialEmail, setTrialEmail] = useState('');
+
+  const openPortalPage = (page: PublicPortalPage) => {
+    setActivePortalPage(page);
+    setIsMobileMenuOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const navigateToHomeSection = (sectionId: string) => {
+    setIsMobileMenuOpen(false);
+    if (activePortalPage !== 'home') {
+      setActivePortalPage('home');
+      setTimeout(() => {
+        const el = document.getElementById(sectionId);
+        if (el) el.scrollIntoView({ behavior: 'smooth' });
+      }, 60);
+    } else {
+      const el = document.getElementById(sectionId);
+      if (el) el.scrollIntoView({ behavior: 'smooth' });
+    }
+  };
 
   // Dynamic customization state
   const [showConfigModal, setShowConfigModal] = useState(false);
@@ -167,16 +191,19 @@ export const PublicWebsiteView: React.FC = () => {
   ];
 
   return (
-    <div className="min-h-screen bg-[#F7F9FC] text-[#172033] -m-4 sm:-m-6 relative">
+    <div className="min-h-screen bg-[#F7F9FC] text-[#172033] relative overflow-x-hidden">
       {/* SaaS Website Top Navigation */}
-      <nav className="bg-white/95 backdrop-blur-md sticky top-0 z-40 border-b border-slate-200 px-4 sm:px-8 py-3.5 shadow-xs">
-        <div className="max-w-7xl mx-auto flex items-center justify-between w-full">
+      <nav className="bg-white/95 backdrop-blur-md sticky top-0 z-40 border-b border-slate-200 px-4 sm:px-8 py-3.5 shadow-xs print:hidden">
+        <div className="max-w-7xl mx-auto flex items-center justify-between gap-3 w-full">
           {/* Logo with increased size and balanced alignment */}
-          <div className="flex items-center gap-2 sm:gap-3.5 cursor-pointer group" onClick={() => setCurrentView('dashboard')}>
+          <div
+            className="flex items-center gap-2 sm:gap-3.5 cursor-pointer group shrink-0"
+            onClick={() => (activePortalPage !== 'home' ? openPortalPage('home') : setCurrentView('dashboard'))}
+          >
             <img 
               src="/assets/aistudio/NattonFlow_HR_Team_Logo_cabe3d63.png" 
               alt="NattonFlow HR Logo" 
-              className="h-12 sm:h-18 w-auto object-contain transition-transform group-hover:scale-105 drop-shadow-xs flex-shrink-0"
+              className="h-11 sm:h-14 w-auto object-contain transition-transform group-hover:scale-105 drop-shadow-xs flex-shrink-0"
             />
             <div className="flex flex-col">
               <div className="flex items-center gap-1 sm:gap-1.5">
@@ -187,27 +214,60 @@ export const PublicWebsiteView: React.FC = () => {
                   HR
                 </span>
               </div>
-              <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-widest text-slate-400 hidden xs:inline">
+              <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-widest text-slate-400 hidden sm:inline">
                 Enterprise Cloud Platform
               </span>
             </div>
           </div>
 
-          <div className="hidden lg:flex items-center gap-7 text-xs font-semibold text-slate-600">
-            <a href="#features" className="hover:text-[#4361EE] transition-colors">Features</a>
-            <a href="#solutions" className="hover:text-[#4361EE] transition-colors">Solutions</a>
-            <a href="#pricing" className="hover:text-[#4361EE] transition-colors flex items-center gap-1">
+          <div className="hidden lg:flex items-center gap-6 text-xs font-semibold text-slate-600">
+            <button
+              type="button"
+              onClick={() => navigateToHomeSection('solutions')}
+              className="hover:text-[#4361EE] transition-colors cursor-pointer whitespace-nowrap"
+            >
+              Solutions
+            </button>
+            <button
+              type="button"
+              onClick={() => navigateToHomeSection('pricing')}
+              className="hover:text-[#4361EE] transition-colors flex items-center gap-1 cursor-pointer whitespace-nowrap"
+            >
               <span>Pricing</span>
               <span className="bg-blue-100 text-[#4361EE] text-[10px] font-bold px-1.5 py-0.2 rounded">₹ INR</span>
-            </a>
-            <a href="#security" className="hover:text-[#4361EE] transition-colors">Privacy & Security</a>
-            <a href="#faq" className="hover:text-[#4361EE] transition-colors">FAQ</a>
+            </button>
+            <button
+              type="button"
+              onClick={() => openPortalPage('security_privacy')}
+              className={`transition-colors cursor-pointer whitespace-nowrap ${
+                activePortalPage === 'security_privacy' ? 'text-[#4361EE] font-bold' : 'hover:text-[#4361EE]'
+              }`}
+            >
+              Security &amp; Privacy
+            </button>
+            <button
+              type="button"
+              onClick={() => openPortalPage('terms')}
+              className={`transition-colors cursor-pointer whitespace-nowrap ${
+                activePortalPage === 'terms' ? 'text-[#4361EE] font-bold' : 'hover:text-[#4361EE]'
+              }`}
+            >
+              Terms of Service
+            </button>
+            <button
+              type="button"
+              onClick={() => navigateToHomeSection('faq')}
+              className="hover:text-[#4361EE] transition-colors cursor-pointer whitespace-nowrap"
+            >
+              FAQ
+            </button>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2.5">
+          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
             <button
+              type="button"
               onClick={() => setCurrentView('spec_document')}
-              className="hidden md:flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-slate-700 hover:text-[#4361EE] hover:bg-slate-50 border border-slate-200 rounded-lg transition-colors"
+              className="hidden xl:flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-slate-700 hover:text-[#4361EE] hover:bg-slate-50 border border-slate-200 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
               title="Read formal Requirement Specification Document (RSD)"
             >
               <FileText size={13} className="text-[#4361EE]" />
@@ -215,25 +275,121 @@ export const PublicWebsiteView: React.FC = () => {
             </button>
 
             <button
+              type="button"
               onClick={() => setCurrentView('dashboard')}
-              className="hidden sm:inline-block px-3 py-2 text-xs font-bold text-slate-700 hover:text-slate-900 transition-colors whitespace-nowrap"
+              className="hidden sm:inline-block px-3 py-2 text-xs font-bold text-slate-700 hover:text-slate-900 transition-colors whitespace-nowrap cursor-pointer"
             >
               Launch Demo
             </button>
 
             <button
+              type="button"
               onClick={() => setIsBookDemoModalOpen(true)}
               className="px-3 sm:px-4 py-2 text-xs font-bold text-white bg-[#4361EE] hover:bg-blue-700 rounded-lg shadow-sm transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
               <span>Book Demo</span>
             </button>
+
+            <button
+              type="button"
+              onClick={() => setIsMobileMenuOpen((prev) => !prev)}
+              aria-label="Toggle portal navigation menu"
+              className="lg:hidden p-2 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+            >
+              {isMobileMenuOpen ? <X size={18} /> : <Menu size={18} />}
+            </button>
           </div>
         </div>
+
+        {/* Mobile / Tablet Navigation Menu */}
+        {isMobileMenuOpen && (
+          <div className="lg:hidden mt-3 pt-3 border-t border-slate-200 flex flex-col gap-1 text-xs font-semibold text-slate-700">
+            <button
+              type="button"
+              onClick={() => openPortalPage('home')}
+              className={`text-left px-3 py-2 rounded-lg cursor-pointer ${
+                activePortalPage === 'home' ? 'bg-blue-50 text-[#4361EE] font-bold' : 'hover:bg-slate-50'
+              }`}
+            >
+              Portal Home
+            </button>
+            <button
+              type="button"
+              onClick={() => navigateToHomeSection('solutions')}
+              className="text-left px-3 py-2 rounded-lg hover:bg-slate-50 cursor-pointer"
+            >
+              Solutions
+            </button>
+            <button
+              type="button"
+              onClick={() => navigateToHomeSection('pricing')}
+              className="text-left px-3 py-2 rounded-lg hover:bg-slate-50 cursor-pointer"
+            >
+              Pricing (₹ INR)
+            </button>
+            <button
+              type="button"
+              onClick={() => openPortalPage('security_privacy')}
+              className={`text-left px-3 py-2 rounded-lg cursor-pointer ${
+                activePortalPage === 'security_privacy' ? 'bg-blue-50 text-[#4361EE] font-bold' : 'hover:bg-slate-50'
+              }`}
+            >
+              Security &amp; Privacy
+            </button>
+            <button
+              type="button"
+              onClick={() => openPortalPage('terms')}
+              className={`text-left px-3 py-2 rounded-lg cursor-pointer ${
+                activePortalPage === 'terms' ? 'bg-blue-50 text-[#4361EE] font-bold' : 'hover:bg-slate-50'
+              }`}
+            >
+              Terms of Service
+            </button>
+            <button
+              type="button"
+              onClick={() => navigateToHomeSection('faq')}
+              className="text-left px-3 py-2 rounded-lg hover:bg-slate-50 cursor-pointer"
+            >
+              FAQ
+            </button>
+            <div className="pt-2 mt-1 border-t border-slate-100 flex items-center gap-2 px-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMobileMenuOpen(false);
+                  setCurrentView('dashboard');
+                }}
+                className="flex-1 py-2 text-center font-bold text-[#14213D] bg-slate-100 hover:bg-slate-200 rounded-lg cursor-pointer"
+              >
+                Launch Demo
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMobileMenuOpen(false);
+                  setCurrentView('spec_document');
+                }}
+                className="flex-1 py-2 text-center font-bold text-[#4361EE] bg-blue-50 hover:bg-blue-100 rounded-lg cursor-pointer"
+              >
+                RSD Spec Doc
+              </button>
+            </div>
+          </div>
+        )}
       </nav>
 
       {/* Book Live Demo Modal Overlay */}
       <BookDemoModal />
 
+      {activePortalPage !== 'home' ? (
+        <PublicLegalPages
+          activePage={activePortalPage}
+          onSwitchPage={openPortalPage}
+          onRequestSecurityReview={() => setIsBookDemoModalOpen(true)}
+          onEnterWorkspace={() => setCurrentView('dashboard')}
+        />
+      ) : (
+        <>
       {/* Hero Section */}
       <section className="px-6 py-16 md:py-24 max-w-6xl mx-auto text-center relative overflow-hidden">
         <div className="inline-flex items-center gap-2 bg-[#EEF4FF] text-[#4361EE] px-3.5 py-1.5 rounded-full text-xs font-bold mb-6 border border-blue-200">
@@ -790,11 +946,16 @@ export const PublicWebsiteView: React.FC = () => {
           ))}
         </div>
       </section>
+        </>
+      )}
 
       {/* Footer */}
-      <footer className="bg-[#14213D] text-white py-12 px-6 border-t border-slate-800">
+      <footer className="bg-[#14213D] text-white py-12 px-6 border-t border-slate-800 print:hidden">
         <div className="max-w-6xl mx-auto flex flex-col md:flex-row items-center justify-between gap-6">
-          <div className="flex items-center gap-3.5">
+          <div
+            className="flex items-center gap-3.5 cursor-pointer"
+            onClick={() => openPortalPage('home')}
+          >
             <img 
               src="/assets/aistudio/NattonFlow_HR_Team_Logo_cabe3d63.png" 
               alt="NattonFlow HR Logo" 
@@ -809,11 +970,37 @@ export const PublicWebsiteView: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex items-center gap-6 text-xs text-slate-400 font-medium">
-            <a href="#security" className="hover:text-white">Security & Privacy</a>
-            <a href="#pricing" className="hover:text-white">Pricing</a>
-            <a href="#faq" className="hover:text-white">Terms of Service</a>
-            <button onClick={() => setCurrentView('dashboard')} className="text-blue-300 hover:text-white font-bold">
+          <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs text-slate-400 font-medium">
+            <button
+              type="button"
+              onClick={() => openPortalPage('security_privacy')}
+              className={`cursor-pointer transition-colors ${
+                activePortalPage === 'security_privacy' ? 'text-white font-bold' : 'hover:text-white'
+              }`}
+            >
+              Security &amp; Privacy
+            </button>
+            <button
+              type="button"
+              onClick={() => navigateToHomeSection('pricing')}
+              className="hover:text-white cursor-pointer transition-colors"
+            >
+              Pricing
+            </button>
+            <button
+              type="button"
+              onClick={() => openPortalPage('terms')}
+              className={`cursor-pointer transition-colors ${
+                activePortalPage === 'terms' ? 'text-white font-bold' : 'hover:text-white'
+              }`}
+            >
+              Terms of Service
+            </button>
+            <button
+              type="button"
+              onClick={() => setCurrentView('dashboard')}
+              className="text-blue-300 hover:text-white font-bold cursor-pointer transition-colors"
+            >
               Access App Dashboard →
             </button>
           </div>

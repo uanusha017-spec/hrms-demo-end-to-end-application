@@ -92,6 +92,7 @@
         "id": { "type": "string" },
         "tenantId": { "type": "string" },
         "month": { "type": "string" },
+        "monthKey": { "type": "string" },
         "periodStart": { "type": "string" },
         "periodEnd": { "type": "string" },
         "status": { "type": "string" },
@@ -163,6 +164,50 @@
     "/demo_bookings/{bookingId}": {
       "schema": "ClientDemoBooking",
       "description": "Client demo and trial requests"
+    },
+    "/payslips/{payslipId}": {
+      "schema": "PayrollCycle",
+      "description": "Generated employee payslips"
+    },
+    "/jobs/{jobId}": {
+      "schema": "Tenant",
+      "description": "Company-isolated job requisitions"
+    },
+    "/candidates/{candidateId}": {
+      "schema": "User",
+      "description": "ATS candidates synced across devices"
+    },
+    "/expenses/{expenseId}": {
+      "schema": "LeaveRequest",
+      "description": "Employee expense claims and approvals"
+    },
+    "/tickets/{ticketId}": {
+      "schema": "AppNotification",
+      "description": "Internal HR and IT helpdesk tickets"
+    },
+    "/assets/{assetId}": {
+      "schema": "Tenant",
+      "description": "Hardware and IT asset inventory"
+    },
+    "/performance_goals/{goalId}": {
+      "schema": "Tenant",
+      "description": "Departmental OKRs and performance goals"
+    },
+    "/saas_billings/{billingId}": {
+      "schema": "Tenant",
+      "description": "SaaS tenant subscription billing ledger"
+    },
+    "/dispatched_emails/{emailId}": {
+      "schema": "ClientDemoBooking",
+      "description": "Dynamic onboarding and trial activation emails"
+    },
+    "/audit_logs/{logId}": {
+      "schema": "AppNotification",
+      "description": "Enterprise audit logs"
+    },
+    "/deleted_ids/{tombstoneId}": {
+      "schema": "Tenant",
+      "description": "Deletion tombstones preventing stale device caches from resurrecting deleted records"
     }
   }
 }

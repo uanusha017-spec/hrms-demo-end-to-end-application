@@ -173,200 +173,229 @@ export const Sidebar: React.FC<SidebarProps> = ({ collapsed, setCollapsed }) => 
 
   return (
     <>
-      {/* Mobile Drawer Backdrop Overlay */}
+      {/* Mobile & Tablet Drawer Backdrop Overlay */}
       {mobileMenuOpen && (
-        <div 
+        <div
           onClick={() => setMobileMenuOpen(false)}
-          className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-40 md:hidden transition-opacity"
+          className="fixed inset-0 bg-slate-950/65 backdrop-blur-xs z-40 lg:hidden transition-opacity"
           aria-hidden="true"
         />
       )}
 
-      <aside 
-        className={`fixed md:static inset-y-0 left-0 bg-[#14213D] text-white flex flex-col transition-all duration-300 ease-in-out border-r border-[#1e2f52] shadow-2xl md:shadow-xl z-50 select-none ${
-          mobileMenuOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
+      <aside
+        className={`fixed lg:static inset-y-0 left-0 bg-[#14213D] text-white flex flex-col flex-shrink-0 transition-all duration-300 ease-in-out border-r border-[#1e2f52] shadow-2xl lg:shadow-none z-50 select-none overflow-x-hidden ${
+          mobileMenuOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         } ${
-          collapsed ? 'w-20' : 'w-72 md:w-64'
+          collapsed ? 'w-[72px]' : 'w-64'
         }`}
       >
-        {/* Brand Header with Prominent Uploaded Logo */}
-        <div className="h-20 flex items-center px-3 justify-between border-b border-[#23355b] bg-[#0f192e]">
-          <div 
+        {/* Brand Header — exact h-16 height matching TopNavbar for a seamless seam */}
+        <div className={`h-16 flex-shrink-0 flex items-center border-b border-[#23355b] bg-[#0f192e] ${
+          collapsed ? 'justify-center px-2' : 'justify-between px-3 gap-2'
+        }`}>
+          <div
             onClick={() => {
               setCurrentView('dashboard');
               setMobileMenuOpen(false);
             }}
-            className="flex items-center gap-3 cursor-pointer overflow-hidden py-1"
+            className={`flex items-center gap-2.5 cursor-pointer min-w-0 ${collapsed ? '' : 'flex-1'}`}
             title="Go to Dashboard"
           >
-            <img 
-              src="/assets/aistudio/NattonFlow_HR_Team_Logo_cabe3d63.png" 
-              alt="Brand Logo" 
-              className="w-14 h-14 object-contain rounded-xl flex-shrink-0 bg-white shadow-sm p-1 transition-transform hover:scale-105"
+            <img
+              src="/assets/aistudio/NattonFlow_HR_Team_Logo_cabe3d63.png"
+              alt="Brand Logo"
+              className="w-10 h-10 object-contain rounded-lg flex-shrink-0 bg-white shadow-sm p-1 transition-transform hover:scale-105"
             />
             {!collapsed && (
-              <div className="flex flex-col overflow-hidden">
-                <span className="text-xs text-white font-bold truncate">
+              <div className="flex flex-col min-w-0">
+                <span className="text-xs text-white font-bold truncate leading-tight">
                   {currentTenant.name}
                 </span>
-                <span className="text-[10px] text-slate-400 font-medium truncate">
+                <span className="text-[10px] text-slate-400 font-medium truncate leading-tight mt-0.5">
                   {currentUser.role === 'super_admin' ? 'Super Admin Mode' : `${currentTenant.plan} Workspace`}
                 </span>
               </div>
             )}
           </div>
 
-          <div className="flex items-center gap-1">
-            {/* Close button for mobile screens */}
+          <div className="flex items-center flex-shrink-0">
+            {/* Close button on mobile & tablet drawers */}
             <button
               onClick={() => setMobileMenuOpen(false)}
-              className="md:hidden text-slate-400 hover:text-white p-2 rounded-lg hover:bg-[#203155] transition-colors"
+              className="lg:hidden text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-[#203155] transition-colors cursor-pointer"
               title="Close navigation"
             >
-              <X size={20} />
+              <X size={18} />
             </button>
 
             {/* Desktop collapse toggle */}
-            <button 
-              onClick={() => setCollapsed(!collapsed)}
-              className="hidden md:flex text-slate-400 hover:text-white p-1 rounded-md hover:bg-[#203155] transition-colors"
-              title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            >
-              {collapsed ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}
-            </button>
+            {!collapsed && (
+              <button
+                onClick={() => setCollapsed(true)}
+                className="hidden lg:flex text-slate-400 hover:text-white p-1.5 rounded-md hover:bg-[#203155] transition-colors cursor-pointer"
+                title="Collapse sidebar"
+              >
+                <ChevronLeft size={16} />
+              </button>
+            )}
           </div>
         </div>
 
-      {/* Tenant Indicator badge if not collapsed */}
-      {!collapsed && currentUser.role !== 'super_admin' && (
-        <div className="mx-3 mt-3 px-3 py-2 bg-[#1b2b4d] rounded-lg border border-[#2b3e69] flex items-center justify-between">
-          <div className="flex items-center gap-2 overflow-hidden">
-            <Building2 size={14} className="text-[#4361EE] flex-shrink-0" />
-            <div className="truncate">
-              <p className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Active Tenant</p>
-              <p className="text-xs text-slate-200 font-medium truncate">{currentTenant.name}</p>
+        {/* Expand toggle strip when collapsed on desktop */}
+        {collapsed && (
+          <div className="hidden lg:flex justify-center py-2 border-b border-[#23355b]/60">
+            <button
+              onClick={() => setCollapsed(false)}
+              className="text-slate-400 hover:text-white p-1.5 rounded-md hover:bg-[#203155] transition-colors cursor-pointer"
+              title="Expand sidebar"
+            >
+              <ChevronRight size={16} />
+            </button>
+          </div>
+        )}
+
+        {/* Tenant Indicator badge if not collapsed */}
+        {!collapsed && currentUser.role !== 'super_admin' && (
+          <div className="mx-3 mt-3 px-3 py-2 bg-[#1b2b4d] rounded-lg border border-[#2b3e69] flex items-center justify-between gap-2 min-w-0">
+            <div className="flex items-center gap-2 min-w-0 flex-1">
+              <Building2 size={14} className="text-[#4361EE] flex-shrink-0" />
+              <div className="min-w-0 flex-1">
+                <p className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold leading-none">Active Tenant</p>
+                <p className="text-xs text-slate-200 font-medium truncate mt-0.5">{currentTenant.name}</p>
+              </div>
+            </div>
+            <span className="text-[10px] bg-emerald-500/20 text-emerald-300 font-semibold px-1.5 py-0.5 rounded flex-shrink-0">
+              {currentTenant.plan}
+            </span>
+          </div>
+        )}
+
+        {/* Navigation List — strictly overflow-x-hidden with proper min-w-0 truncation */}
+        <nav className="flex-1 overflow-y-auto overflow-x-hidden px-2.5 py-3 space-y-1">
+          {visibleNav.map((item) => {
+            const Icon = item.icon;
+            const isActive = currentView === item.id;
+
+            return (
+              <button
+                key={item.id}
+                onClick={() => {
+                  setCurrentView(item.id);
+                  setMobileMenuOpen(false);
+                }}
+                title={item.label}
+                className={`w-full flex items-center rounded-lg text-[13px] font-medium transition-all group relative cursor-pointer ${
+                  collapsed ? 'justify-center px-2 py-2.5' : 'gap-2.5 px-2.5 py-2.5'
+                } ${
+                  isActive
+                    ? 'bg-[#4361EE] text-white shadow-md shadow-[#4361EE]/25'
+                    : 'text-slate-300 hover:bg-[#1b2b4d] hover:text-white'
+                }`}
+              >
+                <Icon size={18} className={`flex-shrink-0 ${isActive ? 'text-white' : 'text-slate-400 group-hover:text-white'}`} />
+
+                {!collapsed && (
+                  <div className="flex-1 flex items-center justify-between gap-2 min-w-0 text-left">
+                    <span className="truncate">{item.label}</span>
+                    {item.badge && (
+                      <span className={`text-[10px] px-1.5 py-0.5 rounded font-semibold flex-shrink-0 ${
+                        isActive ? 'bg-white/20 text-white' : 'bg-[#4361EE]/30 text-blue-300'
+                      }`}>
+                        {item.badge}
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                {/* Floating Tooltip when collapsed */}
+                {collapsed && (
+                  <div className="absolute left-full ml-3 px-2.5 py-1.5 bg-[#0f192e] text-white text-xs font-semibold rounded-md shadow-xl opacity-0 pointer-events-none group-hover:opacity-100 transition-opacity z-50 whitespace-nowrap border border-slate-700">
+                    {item.label}
+                  </div>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+
+        {/* Dedicated View Switchers: Mobile App, SaaS Landing, and Book Live Demo */}
+        <div className="p-2.5 border-t border-[#23355b] bg-[#111c33] space-y-1 flex-shrink-0">
+          <button
+            onClick={() => {
+              setIsBookDemoModalOpen(true);
+              setMobileMenuOpen(false);
+            }}
+            title="Book Live Demo"
+            className={`w-full flex items-center rounded-lg text-xs font-bold bg-[#4361EE] hover:bg-blue-600 text-white shadow-xs transition-all cursor-pointer ${
+              collapsed ? 'justify-center px-2 py-2' : 'gap-2.5 px-2.5 py-2'
+            }`}
+          >
+            <CalendarIcon size={15} className="text-white flex-shrink-0" />
+            {!collapsed && <span className="truncate">Book Live Demo</span>}
+          </button>
+
+          <button
+            onClick={() => {
+              setCurrentView('mobile_preview');
+              setMobileMenuOpen(false);
+            }}
+            title="Mobile App Simulator"
+            className={`w-full flex items-center rounded-lg text-xs font-medium transition-all cursor-pointer ${
+              collapsed ? 'justify-center px-2 py-2' : 'gap-2.5 px-2.5 py-2'
+            } ${
+              currentView === 'mobile_preview'
+                ? 'bg-purple-600 text-white'
+                : 'text-slate-300 hover:bg-[#1b2b4d] hover:text-white'
+            }`}
+          >
+            <Smartphone size={15} className="text-purple-400 flex-shrink-0" />
+            {!collapsed && <span className="truncate">Mobile App Simulator</span>}
+          </button>
+
+          <button
+            onClick={() => {
+              setCurrentView('public_website');
+              setMobileMenuOpen(false);
+            }}
+            title="Public SaaS Portal"
+            className={`w-full flex items-center rounded-lg text-xs font-medium transition-all cursor-pointer ${
+              collapsed ? 'justify-center px-2 py-2' : 'gap-2.5 px-2.5 py-2'
+            } ${
+              currentView === 'public_website'
+                ? 'bg-sky-600 text-white'
+                : 'text-slate-300 hover:bg-[#1b2b4d] hover:text-white'
+            }`}
+          >
+            <Globe size={15} className="text-sky-400 flex-shrink-0" />
+            {!collapsed && <span className="truncate">Public SaaS Portal</span>}
+          </button>
+        </div>
+
+        {/* Mini Profile Footer */}
+        {!collapsed ? (
+          <div className="p-3 border-t border-[#23355b] bg-[#0c1527] flex items-center gap-2.5 flex-shrink-0 min-w-0">
+            <img
+              src={currentUser.avatar}
+              alt={currentUser.name}
+              className="w-8 h-8 rounded-full object-cover border border-[#4361EE] flex-shrink-0"
+            />
+            <div className="flex-1 min-w-0">
+              <p className="text-xs font-semibold text-white truncate">{currentUser.name}</p>
+              <p className="text-[11px] text-slate-400 capitalize truncate">
+                {currentUser.role.replace(/_/g, ' ')}
+              </p>
             </div>
           </div>
-          <span className="text-[10px] bg-emerald-500/20 text-emerald-300 font-semibold px-1.5 py-0.5 rounded">
-            {currentTenant.plan}
-          </span>
-        </div>
-      )}
-
-      {/* Navigation List */}
-      <div className="flex-1 overflow-y-auto px-2 py-4 space-y-1">
-        {visibleNav.map((item) => {
-          const Icon = item.icon;
-          const isActive = currentView === item.id;
-
-          return (
-            <button
-              key={item.id}
-              onClick={() => {
-                setCurrentView(item.id);
-                setMobileMenuOpen(false);
-              }}
-              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all group relative ${
-                isActive 
-                  ? 'bg-[#4361EE] text-white shadow-md shadow-[#4361EE]/30' 
-                  : 'text-slate-300 hover:bg-[#1b2b4d] hover:text-white'
-              }`}
-            >
-              <Icon size={19} className={`flex-shrink-0 ${isActive ? 'text-white' : 'text-slate-400 group-hover:text-white'}`} />
-              
-              {!collapsed && (
-                <div className="flex-1 flex items-center justify-between text-left">
-                  <span className="truncate">{item.label}</span>
-                  {item.badge && (
-                    <span className={`text-[10px] px-1.5 py-0.5 rounded font-semibold ${
-                      isActive ? 'bg-white/20 text-white' : 'bg-[#4361EE]/30 text-blue-300'
-                    }`}>
-                      {item.badge}
-                    </span>
-                  )}
-                </div>
-              )}
-
-              {/* Floating Tooltip when collapsed */}
-              {collapsed && (
-                <div className="absolute left-full ml-3 px-2.5 py-1.5 bg-[#0f192e] text-white text-xs font-semibold rounded-md shadow-xl opacity-0 pointer-events-none group-hover:opacity-100 transition-opacity z-50 whitespace-nowrap border border-slate-700">
-                  {item.label}
-                </div>
-              )}
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Dedicated View Switchers: Mobile App, SaaS Landing, and Book Live Demo */}
-      <div className="p-2 border-t border-[#23355b] bg-[#111c33] space-y-1">
-        <button
-          onClick={() => {
-            setIsBookDemoModalOpen(true);
-            setMobileMenuOpen(false);
-          }}
-          className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-bold bg-[#4361EE] hover:bg-blue-600 text-white shadow-xs transition-all"
-        >
-          <CalendarIcon size={16} className="text-white flex-shrink-0" />
-          {!collapsed && <span>Book Live Demo</span>}
-        </button>
-
-        <button
-          onClick={() => {
-            setCurrentView('mobile_preview');
-            setMobileMenuOpen(false);
-          }}
-          className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium transition-all ${
-            currentView === 'mobile_preview'
-              ? 'bg-purple-600 text-white'
-              : 'text-slate-300 hover:bg-[#1b2b4d] hover:text-white'
-          }`}
-        >
-          <Smartphone size={16} className="text-purple-400 flex-shrink-0" />
-          {!collapsed && <span>Mobile App Simulator</span>}
-        </button>
-
-        <button
-          onClick={() => {
-            setCurrentView('public_website');
-            setMobileMenuOpen(false);
-          }}
-          className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium transition-all ${
-            currentView === 'public_website'
-              ? 'bg-sky-600 text-white'
-              : 'text-slate-300 hover:bg-[#1b2b4d] hover:text-white'
-          }`}
-        >
-          <Globe size={16} className="text-sky-400 flex-shrink-0" />
-          {!collapsed && <span>Public SaaS Portal</span>}
-        </button>
-      </div>
-
-      {/* Mini Profile Footer */}
-      {!collapsed ? (
-        <div className="p-3 border-t border-[#23355b] bg-[#0c1527] flex items-center gap-3">
-          <img 
-            src={currentUser.avatar} 
-            alt={currentUser.name} 
-            className="w-9 h-9 rounded-full object-cover border border-[#4361EE]"
-          />
-          <div className="flex-1 overflow-hidden">
-            <p className="text-xs font-semibold text-white truncate">{currentUser.name}</p>
-            <p className="text-[11px] text-slate-400 capitalize truncate">
-              {currentUser.role.replace('_', ' ')}
-            </p>
+        ) : (
+          <div className="p-3 border-t border-[#23355b] bg-[#0c1527] flex justify-center flex-shrink-0">
+            <img
+              src={currentUser.avatar}
+              alt={currentUser.name}
+              className="w-8 h-8 rounded-full object-cover border border-[#4361EE]"
+            />
           </div>
-        </div>
-      ) : (
-        <div className="p-3 border-t border-[#23355b] bg-[#0c1527] flex justify-center">
-          <img 
-            src={currentUser.avatar} 
-            alt={currentUser.name} 
-            className="w-8 h-8 rounded-full object-cover border border-[#4361EE]"
-          />
-        </div>
-      )}
-    </aside>
-  </>
-);
+        )}
+      </aside>
+    </>
+  );
 };

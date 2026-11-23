@@ -24,11 +24,22 @@ export interface Tenant {
   createdAt: string;
   monthlyBilling: number;
   logoUrl?: string;
+  officeLocation?: {
+    name: string;
+    campus: string;
+    address: string;
+    city: string;
+    lat: number;
+    lng: number;
+    allowedRadiusMeters: number;
+    authorizedSubnet: string;
+  };
   securitySettings: {
     enforceMfa: boolean;
     ipWhitelistEnabled: boolean;
     sessionTimeoutMinutes: number;
     auditLogsRetentionDays: number;
+    autoAuthorizePayroll?: boolean;
   };
 }
 
@@ -67,7 +78,7 @@ export interface AttendanceRecord {
   date: string;
   checkIn: string; // "09:02 AM"
   checkOut: string | null; // "06:15 PM"
-  status: 'present' | 'late' | 'half_day' | 'absent' | 'on_leave';
+  status: 'present' | 'late' | 'half_day' | 'absent' | 'on_leave' | 'remote';
   workHours: number;
   location: string;
   ipAddress: string;
@@ -99,7 +110,8 @@ export interface LeaveRequest {
 export interface PayrollCycle {
   id: string;
   tenantId: TenantId;
-  month: string; // e.g. "October 2026"
+  month: string; // e.g. "November 2026"
+  monthKey?: string; // e.g. "2026-11"
   periodStart: string;
   periodEnd: string;
   status: 'draft' | 'validated' | 'approved' | 'published';
@@ -115,6 +127,9 @@ export interface PayslipItem {
   id: string;
   tenantId: TenantId;
   payrollCycleId: string;
+  monthKey?: string; // e.g. "2026-11"
+  monthLabel?: string; // e.g. "November 2026"
+  storedAt?: string;
   employeeId: string;
   employeeName: string;
   employeeCode: string;
@@ -126,6 +141,13 @@ export interface PayslipItem {
   paidDays: number;
   unpaidDays: number;
   overtimeHours: number;
+  attendanceLogsCount?: number;
+  remoteLogsCount?: number;
+  approvedPaidLeaveDays?: number;
+  approvedUnpaidLeaveDays?: number;
+  pendingLeaveDays?: number;
+  overtimePay?: number;
+  lopAmount?: number;
   basicSalary: number;
   hra: number;
   specialAllowance: number;
@@ -195,6 +217,17 @@ export interface PerformanceReview {
   strengths: string;
   improvements: string;
   status: 'submitted' | 'under_review' | 'completed';
+}
+
+export interface PerformanceGoal {
+  id: string;
+  tenantId: TenantId;
+  title: string;
+  ownerName: string;
+  department: string;
+  cycle: string;
+  progress: number; // 0 - 100
+  createdAt: string;
 }
 
 export interface AuditLog {

@@ -66,18 +66,18 @@ const MainLayout: React.FC = () => {
   }
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-[#F7F9FC]">
+    <div className="flex h-dvh w-full overflow-hidden bg-[#F7F9FC]">
       {/* Dynamic Collapsible Sidebar with Role-Distinct Menus */}
       <Sidebar collapsed={collapsed} setCollapsed={setCollapsed} />
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col h-full overflow-hidden min-w-0 w-full">
+      <div className="flex-1 flex flex-col h-full overflow-hidden min-w-0">
         {/* Sticky Top Navbar */}
         <TopNavbar />
 
         {/* View Content Body with Zero-Trust RBAC Guards */}
-        <main className="flex-1 overflow-y-auto p-3 sm:p-6 lg:p-8 min-w-0">
-          <div className="max-w-7xl mx-auto">
+        <main className="flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-5 lg:p-7 min-w-0">
+          <div className="max-w-7xl mx-auto w-full min-w-0">
             {currentView === 'dashboard' && <DashboardView />}
             {currentView === 'employees' && <EmployeesView />}
             {currentView === 'attendance' && <AttendanceView />}
