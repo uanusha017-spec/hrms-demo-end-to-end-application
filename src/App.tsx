@@ -19,6 +19,7 @@ import { PublicWebsiteView } from './views/PublicWebsiteView';
 import { LoginView } from './views/LoginView';
 import { DemoBookingsView } from './views/DemoBookingsView';
 import { SpecificationDocumentView } from './views/SpecificationDocumentView';
+import { EngagementView } from './views/EngagementView';
 import { BookDemoModal } from './components/BookDemoModal';
 import { DispatchedEmailModal } from './components/DispatchedEmailModal';
 import { RolePermissionGuard } from './components/RolePermissionGuard';
@@ -94,6 +95,7 @@ const MainLayout: React.FC = () => {
             )}
 
             {currentView === 'performance' && <PerformanceView />}
+            {currentView === 'engagement' && <EngagementView />}
             {(currentView === 'expenses' || currentView === 'assets' || currentView === 'helpdesk') && <OperationsView />}
 
             {currentView === 'super_admin' && (

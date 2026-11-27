@@ -13,8 +13,15 @@ import {
   RefreshCw,
   Archive,
   Database,
+  Sliders,
+  Landmark,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
+import {
+  SalaryStructurePanel,
+  LoansAdvancesPanel,
+  StatutoryCompliancePanel,
+} from '../components/PayrollExtendedModules';
 import {
   computeTenantPayrollFromAttendanceAndLeaves,
   ComputedPayslipItem,
@@ -44,6 +51,7 @@ export const PayrollView: React.FC = () => {
   } = useApp();
 
   const currentMonthKey = getCurrentMonthKey();
+  const [activePayrollTab, setActivePayrollTab] = useState<'monthly' | 'structure' | 'loans' | 'statutory'>('monthly');
   const [selectedMonthKey, setSelectedMonthKey] = useState<string>(currentMonthKey);
   const [selectedPayslip, setSelectedPayslip] = useState<ComputedPayslipItem | null>(null);
 
@@ -324,6 +332,46 @@ export const PayrollView: React.FC = () => {
         </div>
       </div>
 
+      {/* Payroll Module Sub-Navigation */}
+      <div className="flex items-center gap-1.5 border-b border-slate-200 pb-2.5 overflow-x-auto">
+        {[
+          { id: 'monthly', label: 'Monthly Payroll & Archive', icon: CreditCard },
+          { id: 'structure', label: 'Salary Structure (CTC)', icon: Sliders },
+          { id: 'loans', label: 'Loans & Advances', icon: Landmark },
+          { id: 'statutory', label: 'Statutory PF / ESI / TDS', icon: ShieldCheck },
+        ].map((tab) => {
+          const Icon = tab.icon;
+          const active = activePayrollTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActivePayrollTab(tab.id as typeof activePayrollTab)}
+              className={`px-3.5 py-2 text-xs font-bold rounded-lg transition-colors whitespace-nowrap flex items-center gap-1.5 cursor-pointer ${
+                active
+                  ? 'bg-[#14213D] text-white shadow-xs'
+                  : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+              }`}
+            >
+              <Icon size={14} />
+              <span>{tab.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {activePayrollTab === 'structure' && <SalaryStructurePanel />}
+      {activePayrollTab === 'loans' && <LoansAdvancesPanel />}
+      {activePayrollTab === 'statutory' && (
+        <StatutoryCompliancePanel
+          monthLabel={activeMonthPayroll.monthLabel}
+          monthKey={activeMonthPayroll.monthKey}
+          payslips={visiblePayslips}
+        />
+      )}
+
+      {activePayrollTab === 'monthly' && (
+      <>
       {/* Monthly-Wise Stored History Strip (Present + Previous Months) */}
       <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs">
         <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
@@ -684,6 +732,8 @@ export const PayrollView: React.FC = () => {
           </table>
         </div>
       </div>
+      </>
+      )}
 
       {/* Official Enterprise Monthly Payslip Modal Preview (with Employee Monthly History Switcher) */}
       {selectedPayslip && (

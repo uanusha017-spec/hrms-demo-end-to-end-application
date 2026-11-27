@@ -15,11 +15,16 @@ import {
   X
 } from 'lucide-react';
 import { Candidate, JobOpening } from '../types';
+import {
+  InterviewsPanel,
+  OffersOnboardingPanel,
+  CareerPagePreviewPanel
+} from '../components/RecruitmentExtendedModules';
 
 export const RecruitmentView: React.FC = () => {
-  const { jobs, candidates, addJobOpening, addCandidate, updateCandidateStage, currentUser, currentTenant, switchTenant, tenants, showToast } = useApp();
+  const { jobs, candidates, interviews, offerLetters, addJobOpening, addCandidate, updateCandidateStage, currentUser, currentTenant, switchTenant, tenants, showToast } = useApp();
 
-  const [activeTab, setActiveTab] = useState<'pipeline' | 'jobs'>('pipeline');
+  const [activeTab, setActiveTab] = useState<'pipeline' | 'jobs' | 'interviews' | 'offers' | 'career_page'>('pipeline');
   const [selectedJobFilter, setSelectedJobFilter] = useState('all');
   const [showAddJobModal, setShowAddJobModal] = useState(false);
   const [showAddCandidateModal, setShowAddCandidateModal] = useState(false);
@@ -114,26 +119,7 @@ export const RecruitmentView: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          <div className="bg-slate-100 p-1 rounded-lg flex items-center gap-1">
-            <button
-              onClick={() => setActiveTab('pipeline')}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors ${
-                activeTab === 'pipeline' ? 'bg-white text-slate-800 shadow-xs' : 'text-slate-500 hover:text-slate-800'
-              }`}
-            >
-              Kanban Pipeline
-            </button>
-            <button
-              onClick={() => setActiveTab('jobs')}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors ${
-                activeTab === 'jobs' ? 'bg-white text-slate-800 shadow-xs' : 'text-slate-500 hover:text-slate-800'
-              }`}
-            >
-              Job Openings ({tenantJobs.length})
-            </button>
-          </div>
-
+        <div className="flex items-center gap-2 flex-wrap">
           <button
             onClick={() => setShowAddCandidateModal(true)}
             className="px-3.5 py-2 text-xs font-semibold text-[#4361EE] bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg flex items-center gap-1.5 cursor-pointer"
@@ -150,6 +136,30 @@ export const RecruitmentView: React.FC = () => {
             <span>Post New Job</span>
           </button>
         </div>
+      </div>
+
+      {/* ATS Sub-Navigation Bar */}
+      <div className="flex items-center gap-1.5 border-b border-slate-200 pb-2.5 overflow-x-auto">
+        {[
+          { id: 'pipeline', label: `Kanban Pipeline (${tenantCandidates.length})` },
+          { id: 'jobs', label: `Job Openings (${tenantJobs.length})` },
+          { id: 'interviews', label: `Interviews & Scorecards (${interviews.filter(i => i.tenantId === currentTenant.id).length})` },
+          { id: 'offers', label: `Offers & Onboarding (${offerLetters.filter(o => o.tenantId === currentTenant.id).length})` },
+          { id: 'career_page', label: 'Branded Career Page' },
+        ].map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => setActiveTab(tab.id as typeof activeTab)}
+            className={`px-3.5 py-2 text-xs font-bold rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+              activeTab === tab.id
+                ? 'bg-[#14213D] text-white shadow-xs'
+                : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
       </div>
 
       {/* Dynamic Tenant & Talent Isolation Banner */}
@@ -351,6 +361,10 @@ export const RecruitmentView: React.FC = () => {
           ))}
         </div>
       )}
+
+      {activeTab === 'interviews' && <InterviewsPanel />}
+      {activeTab === 'offers' && <OffersOnboardingPanel />}
+      {activeTab === 'career_page' && <CareerPagePreviewPanel />}
 
       {/* Add Job Modal */}
       {showAddJobModal && (

@@ -34,6 +34,18 @@ export interface Tenant {
     allowedRadiusMeters: number;
     authorizedSubnet: string;
   };
+  salaryStructure?: {
+    basicPct: number;
+    hraPct: number;
+    specialPct: number;
+    pfPct: number;
+    esiEnabled: boolean;
+    esiPct: number;
+    esiCeiling: number;
+    professionalTax: number;
+  };
+  customDepartments?: string[];
+  customDesignations?: string[];
   securitySettings: {
     enforceMfa: boolean;
     ipWhitelistEnabled: boolean;
@@ -87,6 +99,10 @@ export interface AttendanceRecord {
   correctionStatus?: 'pending' | 'approved' | 'rejected';
   officeLocationVerified?: boolean;
   officeCampus?: string;
+  shiftName?: string;
+  breakMinutes?: number;
+  onBreakSince?: string | null;
+  overtimeHours?: number;
 }
 
 export interface LeaveRequest {
@@ -267,6 +283,7 @@ export interface HelpdeskTicket {
 
 export interface SaaSCompanyBilling {
   id: string;
+  tenantId?: TenantId;
   companyName: string;
   plan: 'Growth' | 'Professional' | 'Enterprise';
   status: 'active' | 'trial' | 'overdue' | 'suspended';
@@ -276,6 +293,7 @@ export interface SaaSCompanyBilling {
   renewalDate: string;
   mfaCompliance: number; // percentage
   storageUsedGb: number;
+  createdAt?: string;
 }
 
 export type DemoBookingStatus = 
@@ -354,5 +372,137 @@ export interface AppNotification {
   targetView?: string; // Redirect view route when clicked (e.g. 'leaves', 'payroll', 'attendance', 'employees')
   createdBy?: string;
 }
+
+export interface ShiftTemplate {
+  id: string;
+  tenantId: TenantId;
+  name: string;
+  startTime: string; // "09:30"
+  endTime: string; // "18:30"
+  graceMinutes: number;
+  breakMinutes: number;
+  workingDays: string[]; // ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']
+  assignedEmployeeIds: string[];
+  color?: string;
+}
+
+export interface EmployeeDocument {
+  id: string;
+  tenantId: TenantId;
+  employeeId: string;
+  employeeName: string;
+  title: string;
+  category: 'Offer Letter' | 'ID Verification' | 'Tax & Form 16' | 'NDA & Contract' | 'Policy Handbook' | 'Certification';
+  fileName: string;
+  uploadedBy: string;
+  uploadedAt: string;
+  verified: boolean;
+  notes?: string;
+}
+
+export interface OnboardingTask {
+  id: string;
+  tenantId: TenantId;
+  employeeId: string;
+  employeeName: string;
+  department: string;
+  lifecycleType: 'onboarding' | 'offboarding';
+  stage: 'Pre-Boarding' | 'IT & Assets' | 'Documentation' | 'Payroll & Statutory' | 'Induction' | 'Exit Clearance';
+  title: string;
+  assigneeRole: string;
+  dueDate: string;
+  completed: boolean;
+  completedAt?: string;
+}
+
+export interface InterviewSchedule {
+  id: string;
+  tenantId: TenantId;
+  candidateId: string;
+  candidateName: string;
+  jobTitle: string;
+  round: 'Screening' | 'Technical' | 'System Design' | 'HR & Culture' | 'Final Executive';
+  interviewerName: string;
+  scheduledDate: string;
+  scheduledTime: string;
+  mode: 'Video Call' | 'In-Person' | 'Phone';
+  meetingLink?: string;
+  status: 'scheduled' | 'completed' | 'cancelled';
+  feedback?: string;
+  score?: number;
+}
+
+export interface OfferLetter {
+  id: string;
+  tenantId: TenantId;
+  candidateId: string;
+  candidateName: string;
+  candidateEmail: string;
+  jobTitle: string;
+  department: string;
+  annualCtc: number;
+  monthlySalary: number;
+  joiningDate: string;
+  status: 'draft' | 'sent' | 'accepted' | 'declined' | 'onboarded';
+  issuedAt: string;
+  notes?: string;
+}
+
+export interface ContinuousFeedback {
+  id: string;
+  tenantId: TenantId;
+  employeeId: string;
+  employeeName: string;
+  department: string;
+  authorName: string;
+  type: 'Kudos' | 'Constructive' | '360 Peer' | 'PIP';
+  competency: string;
+  message: string;
+  createdAt: string;
+  pipTargetDate?: string;
+  pipStatus?: 'active' | 'improved' | 'closed';
+}
+
+export interface CompanyAnnouncement {
+  id: string;
+  tenantId: TenantId;
+  title: string;
+  content: string;
+  category: 'Townhall' | 'HR Policy' | 'Event' | 'Payroll & Tax' | 'Urgent';
+  pinned: boolean;
+  authorName: string;
+  createdAt: string;
+  acknowledgedBy: string[];
+}
+
+export interface EnpsResponse {
+  id: string;
+  tenantId: TenantId;
+  employeeId: string;
+  employeeName: string;
+  department: string;
+  score: number; // 0 to 10
+  surveyTitle: string;
+  comment: string;
+  anonymous: boolean;
+  submittedAt: string;
+}
+
+export interface EmployeeLoan {
+  id: string;
+  tenantId: TenantId;
+  employeeId: string;
+  employeeName: string;
+  department: string;
+  loanType: 'Salary Advance' | 'Medical Emergency' | 'Home / Relocation' | 'Education';
+  principalAmount: number;
+  tenureMonths: number;
+  monthlyEmi: number;
+  paidEmis: number;
+  reason: string;
+  status: 'pending' | 'approved' | 'rejected' | 'repaid';
+  requestedAt: string;
+}
+
 
 

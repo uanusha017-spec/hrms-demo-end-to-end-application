@@ -46,7 +46,7 @@ export const LoginView: React.FC = () => {
   const [trialAdminName, setTrialAdminName] = useState('Anusha');
   const [isDispatchingTrial, setIsDispatchingTrial] = useState(false);
 
-  // Sync state when switching between Owner and Sub-Owner dropdown
+  // Sync state when switching between Owner and Sub-Owner dropdown or when Firestore streams new tenants
   useEffect(() => {
     if (loginMode === 'owner' && appOwner) {
       setEmail(appOwner.email);
@@ -54,6 +54,9 @@ export const LoginView: React.FC = () => {
     } else if (loginMode === 'sub_owner') {
       const match = subOwners.find(s => s.id === selectedSubOwnerId) || subOwners[0];
       if (match) {
+        if (match.id !== selectedSubOwnerId) {
+          setSelectedSubOwnerId(match.id);
+        }
         setEmail(match.email);
         setSelectedRole(match.role);
       }
@@ -69,16 +72,17 @@ export const LoginView: React.FC = () => {
     }
   };
 
+  const selectedSubOwner = subOwners.find(s => s.id === selectedSubOwnerId) || subOwners[0];
+  const selectedSubOwnerTenant = tenants.find(t => t.id === selectedSubOwner?.tenantId);
+
   const handleLoginSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    login(email, selectedRole);
+    const targetUserId = loginMode === 'sub_owner' ? selectedSubOwner?.id : appOwner?.id;
+    login(email, selectedRole, targetUserId);
     try {
       confetti({ particleCount: 60, spread: 60, origin: { y: 0.7 } });
     } catch (e) {}
   };
-
-  const selectedSubOwner = subOwners.find(s => s.id === selectedSubOwnerId) || subOwners[0];
-  const selectedSubOwnerTenant = tenants.find(t => t.id === selectedSubOwner?.tenantId);
 
   return (
     <div className="min-h-screen w-screen flex flex-col md:flex-row bg-[#F7F9FC]">

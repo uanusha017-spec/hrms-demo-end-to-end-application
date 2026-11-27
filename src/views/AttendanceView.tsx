@@ -18,23 +18,30 @@ import {
   Navigation,
   CheckCircle,
   AlertTriangle,
-  RefreshCw
+  RefreshCw,
+  Coffee,
+  CalendarDays,
+  Timer
 } from 'lucide-react';
 import { TENANT_OFFICE_LOCATIONS, OfficeLocation } from '../data/mockData';
+import { ShiftRosterPanel, OvertimeBreakPanel } from '../components/AttendanceExtendedModules';
 
 export const AttendanceView: React.FC = () => {
   const { 
     attendance, 
+    users,
     currentUser, 
     checkInCurrentEmployee, 
     checkOutCurrentEmployee,
     requestAttendanceCorrection,
     approveAttendanceCorrection,
+    toggleAttendanceBreak,
     currentTenant,
     updateTenant,
     showToast 
   } = useApp();
 
+  const [activeTab, setActiveTab] = useState<'live' | 'shifts' | 'overtime'>('live');
   const [liveTime, setLiveTime] = useState(new Date());
 
   useEffect(() => {
@@ -109,6 +116,16 @@ export const AttendanceView: React.FC = () => {
     if (filterDept === 'all') return true;
     return a.department === filterDept;
   });
+
+  // Live Daily Attendance KPI Breakdown for current tenant
+  const tenantStaffCount = users.filter(u => u.tenantId === currentTenant.id && !u.isAppOwner).length;
+  const todayRecords = tenantAttendance.filter(a => a.date === todayStr);
+  const presentTodayCount = todayRecords.filter(a => a.status === 'present').length;
+  const lateTodayCount = todayRecords.filter(a => a.status === 'late').length;
+  const remoteTodayCount = todayRecords.filter(a => a.status === 'remote').length;
+  const uniquePunchedIds = new Set(todayRecords.map(a => a.employeeId));
+  const absentTodayCount = Math.max(0, tenantStaffCount - uniquePunchedIds.size);
+  const isOnBreak = Boolean(myRecord?.onBreakSince);
 
   const handleRegularizeSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -470,32 +487,47 @@ export const AttendanceView: React.FC = () => {
               </span>
             </button>
           ) : !isCheckedOut ? (
-            <button
-              onClick={handlePunchOut}
-              className={`px-4 py-2.5 text-xs font-bold rounded-xl shadow-sm flex items-center gap-1.5 transition-all transform active:scale-95 cursor-pointer ${
-                isInsideOffice 
-                  ? 'bg-amber-600 hover:bg-amber-700 text-white' 
-                  : canRemotePunch
-                  ? 'bg-indigo-600 hover:bg-indigo-700 text-white'
-                  : 'bg-amber-500 hover:bg-amber-600 text-white'
-              }`}
-              title={
-                isInsideOffice
-                  ? 'Punch Out from Office Location'
-                  : canRemotePunch
-                  ? `Remote Punch Out from ${confirmedRemoteLocation}`
-                  : 'Verify your current location to punch out remotely'
-              }
-            >
-              {isInsideOffice ? <Clock size={15} /> : <MapPin size={15} />}
-              <span>
-                {isInsideOffice
-                  ? 'Punch Out'
-                  : canRemotePunch
-                  ? 'Remote Punch Out'
-                  : 'Verify Location to Punch Out'}
-              </span>
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={toggleAttendanceBreak}
+                className={`px-3 py-2.5 text-xs font-bold rounded-xl border flex items-center gap-1.5 transition-colors cursor-pointer ${
+                  isOnBreak
+                    ? 'bg-amber-100 text-amber-900 border-amber-300 hover:bg-amber-200'
+                    : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                }`}
+                title="Track lunch or tea break duration"
+              >
+                <Coffee size={14} className={isOnBreak ? 'text-amber-700' : 'text-slate-500'} />
+                <span>{isOnBreak ? 'End Break' : 'Start Break'}</span>
+              </button>
+              <button
+                onClick={handlePunchOut}
+                className={`px-4 py-2.5 text-xs font-bold rounded-xl shadow-sm flex items-center gap-1.5 transition-all transform active:scale-95 cursor-pointer ${
+                  isInsideOffice 
+                    ? 'bg-amber-600 hover:bg-amber-700 text-white' 
+                    : canRemotePunch
+                    ? 'bg-indigo-600 hover:bg-indigo-700 text-white'
+                    : 'bg-amber-500 hover:bg-amber-600 text-white'
+                }`}
+                title={
+                  isInsideOffice
+                    ? 'Punch Out from Office Location'
+                    : canRemotePunch
+                    ? `Remote Punch Out from ${confirmedRemoteLocation}`
+                    : 'Verify your current location to punch out remotely'
+                }
+              >
+                {isInsideOffice ? <Clock size={15} /> : <MapPin size={15} />}
+                <span>
+                  {isInsideOffice
+                    ? 'Punch Out'
+                    : canRemotePunch
+                    ? 'Remote Punch Out'
+                    : 'Verify Location to Punch Out'}
+                </span>
+              </button>
+            </div>
           ) : (
             <div className="px-3 py-1.5 bg-emerald-100 text-emerald-800 rounded-lg text-xs font-bold flex items-center gap-1">
               <CheckCircle2 size={14} />
@@ -511,6 +543,63 @@ export const AttendanceView: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {/* Attendance Module Sub-Navigation */}
+      <div className="flex items-center gap-1.5 border-b border-slate-200 pb-2.5 overflow-x-auto">
+        {[
+          { id: 'live', label: 'Live Attendance & Geofence', icon: Clock },
+          { id: 'shifts', label: 'Shift Roster & Schedules', icon: CalendarDays },
+          { id: 'overtime', label: 'Overtime & Break Tracking', icon: Timer },
+        ].map((tab) => {
+          const Icon = tab.icon;
+          const active = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id as typeof activeTab)}
+              className={`px-3.5 py-2 text-xs font-bold rounded-lg transition-colors whitespace-nowrap flex items-center gap-1.5 cursor-pointer ${
+                active
+                  ? 'bg-[#14213D] text-white shadow-xs'
+                  : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+              }`}
+            >
+              <Icon size={14} />
+              <span>{tab.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Present / Absent / Late / Remote WFH Daily KPI Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+        <div className="bg-white p-3.5 rounded-xl border border-slate-200">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Present On-Time</p>
+          <p className="text-xl font-extrabold text-emerald-700 font-mono tabular-nums mt-1">{presentTodayCount}</p>
+          <p className="text-[11px] text-slate-500">Checked in today ({todayStr})</p>
+        </div>
+        <div className="bg-white p-3.5 rounded-xl border border-slate-200">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Remote / WFH</p>
+          <p className="text-xl font-extrabold text-[#4361EE] font-mono tabular-nums mt-1">{remoteTodayCount}</p>
+          <p className="text-[11px] text-slate-500">Geo-verified off-site punches</p>
+        </div>
+        <div className="bg-white p-3.5 rounded-xl border border-slate-200">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Late Arrivals</p>
+          <p className="text-xl font-extrabold text-amber-600 font-mono tabular-nums mt-1">{lateTodayCount}</p>
+          <p className="text-[11px] text-slate-500">Beyond shift grace window</p>
+        </div>
+        <div className="bg-white p-3.5 rounded-xl border border-slate-200">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Not Punched / Absent</p>
+          <p className="text-xl font-extrabold text-rose-600 font-mono tabular-nums mt-1">{absentTodayCount}</p>
+          <p className="text-[11px] text-slate-500">Out of {tenantStaffCount} active staff</p>
+        </div>
+      </div>
+
+      {activeTab === 'shifts' && <ShiftRosterPanel />}
+      {activeTab === 'overtime' && <OvertimeBreakPanel />}
+
+      {activeTab === 'live' && (
+      <>
 
       {/* 2. Interactive Office Geofence & Physical Campus Terminal */}
       <div className={`p-5 rounded-2xl border transition-all ${
@@ -844,6 +933,8 @@ export const AttendanceView: React.FC = () => {
           </table>
         </div>
       </div>
+      </>
+      )}
 
       {/* Regularize Modal */}
       {showRegularizeModal && (

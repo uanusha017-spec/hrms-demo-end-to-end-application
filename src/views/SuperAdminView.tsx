@@ -17,15 +17,21 @@ import {
   Search,
   X,
   Plus,
-  Calendar
+  Calendar,
+  ExternalLink
 } from 'lucide-react';
 import { SaaSCompanyBilling } from '../types';
 
 export const SuperAdminView: React.FC = () => {
   const { 
+    tenants,
+    users,
     saasBillings, 
     updateCompanyStatus, 
     registerNewTenant, 
+    switchTenant,
+    syncAllFromCloud,
+    isCloudSyncing,
     currentTenant, 
     showToast, 
     logAction,
@@ -35,6 +41,7 @@ export const SuperAdminView: React.FC = () => {
   const [filterPlan, setFilterPlan] = useState('all');
   const [search, setSearch] = useState('');
   const [showRegisterModal, setShowRegisterModal] = useState(false);
+  const [isProvisioning, setIsProvisioning] = useState(false);
 
   // Registration Form State
   const [clientName, setClientName] = useState('');
@@ -47,39 +54,92 @@ export const SuperAdminView: React.FC = () => {
   const [seatLimit, setSeatLimit] = useState('100');
   const [initialStaffCount, setInitialStaffCount] = useState('15');
 
-  const totalMRR = saasBillings.reduce((sum, b) => sum + b.monthlyRevenue, 0);
-  const totalSeats = saasBillings.reduce((sum, b) => sum + b.activeSeats, 0);
+  // Unify saasBillings + live tenants so EVERY client tenant synced from Firestore
+  // (whether provisioned here or via 14-day Free Trial on another device) is always visible.
+  const unifiedBillings: Array<SaaSCompanyBilling & { resolvedTenantId?: string; domain?: string }> = React.useMemo(() => {
+    const rows: Array<SaaSCompanyBilling & { resolvedTenantId?: string; domain?: string }> = saasBillings.map(b => {
+      const matchedTenant = tenants.find(
+        t => (b.tenantId && t.id === b.tenantId) || t.name.trim().toLowerCase() === b.companyName.trim().toLowerCase()
+      );
+      const liveEmployees = matchedTenant ? users.filter(u => u.tenantId === matchedTenant.id).length : 0;
+      return {
+        ...b,
+        activeSeats: Math.max(b.activeSeats, liveEmployees),
+        resolvedTenantId: matchedTenant?.id || b.tenantId,
+        domain: matchedTenant?.domain
+      };
+    });
 
-  const filteredBillings = saasBillings.filter(b => {
+    // Include any tenant in Firestore `tenants` that doesn't yet have a billing ledger row
+    for (const t of tenants) {
+      const exists = rows.some(
+        r => r.resolvedTenantId === t.id || r.companyName.trim().toLowerCase() === t.name.trim().toLowerCase()
+      );
+      if (!exists) {
+        const liveEmployees = users.filter(u => u.tenantId === t.id).length;
+        rows.unshift({
+          id: `bill-${t.id}`,
+          tenantId: t.id,
+          resolvedTenantId: t.id,
+          domain: t.domain,
+          companyName: t.name,
+          plan: t.plan || 'Enterprise',
+          status: t.status || 'active',
+          activeSeats: Math.max(t.totalEmployees || 1, liveEmployees),
+          seatLimit: Math.max(50, (t.totalEmployees || 1) * 2),
+          monthlyRevenue: t.monthlyBilling || 0,
+          renewalDate: new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0],
+          mfaCompliance: t.securitySettings?.enforceMfa ? 100 : 85,
+          storageUsedGb: 2.0,
+          createdAt: t.createdAt
+        });
+      }
+    }
+
+    return rows;
+  }, [saasBillings, tenants, users]);
+
+  const totalMRR = unifiedBillings.reduce((sum, b) => sum + b.monthlyRevenue, 0);
+  const totalSeats = unifiedBillings.reduce((sum, b) => sum + b.activeSeats, 0);
+
+  const filteredBillings = unifiedBillings.filter(b => {
     const matchesPlan = filterPlan === 'all' || b.plan === filterPlan;
-    const matchesSearch = b.companyName.toLowerCase().includes(search.toLowerCase());
+    const q = search.toLowerCase();
+    const matchesSearch =
+      b.companyName.toLowerCase().includes(q) ||
+      (b.domain || '').toLowerCase().includes(q);
     return matchesPlan && matchesSearch;
   });
 
-  const handleRegisterClient = (e: React.FormEvent) => {
+  const handleRegisterClient = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!clientName.trim() || !clientDomain.trim()) {
       showToast('Please provide company name and domain.');
       return;
     }
 
-    registerNewTenant({
-      name: clientName.trim(),
-      domain: clientDomain.trim().toLowerCase(),
-      plan: clientPlan,
-      currency: clientCurrency,
-      timezone: clientTimezone,
-      adminName: adminName.trim() || `${clientName} Administrator`,
-      adminEmail: adminEmail.trim() || `admin@${clientDomain.trim().toLowerCase()}`,
-      seatLimit: Number(seatLimit) || 50,
-      initialEmployeesCount: Number(initialStaffCount) || 10
-    });
+    setIsProvisioning(true);
+    try {
+      await registerNewTenant({
+        name: clientName.trim(),
+        domain: clientDomain.trim().toLowerCase(),
+        plan: clientPlan,
+        currency: clientCurrency,
+        timezone: clientTimezone,
+        adminName: adminName.trim() || `${clientName.trim()} Administrator`,
+        adminEmail: adminEmail.trim() || `admin@${clientDomain.trim().toLowerCase()}`,
+        seatLimit: Number(seatLimit) || 50,
+        initialEmployeesCount: Number(initialStaffCount) || 10
+      });
 
-    setShowRegisterModal(false);
-    setClientName('');
-    setClientDomain('');
-    setAdminName('');
-    setAdminEmail('');
+      setShowRegisterModal(false);
+      setClientName('');
+      setClientDomain('');
+      setAdminName('');
+      setAdminEmail('');
+    } finally {
+      setIsProvisioning(false);
+    }
   };
 
   return (
@@ -116,14 +176,20 @@ export const SuperAdminView: React.FC = () => {
             </button>
 
             <button
-              onClick={() => {
-                logAction('SUPER_ADMIN_SYSTEM_SYNC', 'Global health check and tenant storage audit performed', 'low');
-                showToast('All multi-tenant instances healthy. Zero data leakage detected.');
+              onClick={async () => {
+                const ok = await syncAllFromCloud();
+                logAction('SUPER_ADMIN_SYSTEM_SYNC', 'Global cloud sync and tenant storage audit performed', 'low');
+                if (ok) {
+                  showToast(`Cloud synced across all devices. ${tenants.length} active client tenants verified.`);
+                } else {
+                  showToast('Unable to reach cloud server right now. Will retry automatically.');
+                }
               }}
-              className="px-3.5 py-2 text-xs font-bold text-white bg-[#4361EE] hover:bg-blue-600 rounded-lg flex items-center gap-1.5 shadow-md transition-all"
+              disabled={isCloudSyncing}
+              className="px-3.5 py-2 text-xs font-bold text-white bg-[#4361EE] hover:bg-blue-600 disabled:opacity-60 rounded-lg flex items-center gap-1.5 shadow-md transition-all cursor-pointer"
             >
-              <RefreshCw size={14} />
-              <span>Run Diagnostics</span>
+              <RefreshCw size={14} className={isCloudSyncing ? 'animate-spin' : ''} />
+              <span>{isCloudSyncing ? 'Syncing Cloud...' : 'Sync All Devices'}</span>
             </button>
           </div>
         </div>
@@ -146,7 +212,7 @@ export const SuperAdminView: React.FC = () => {
         <div className="bg-white p-4 rounded-xl border border-slate-200 text-xs">
           <p className="text-slate-400 font-semibold uppercase">Active Licensed Seats</p>
           <p className="text-2xl font-bold text-[#4361EE] mt-1">{totalSeats}</p>
-          <p className="text-[11px] text-slate-400 mt-0.5">Across {saasBillings.length} enterprise tenants</p>
+          <p className="text-[11px] text-slate-400 mt-0.5">Across {unifiedBillings.length} enterprise tenants</p>
         </div>
 
         <div className="bg-white p-4 rounded-xl border border-slate-200 text-xs">
@@ -210,10 +276,22 @@ export const SuperAdminView: React.FC = () => {
             </thead>
             <tbody className="divide-y divide-slate-100 text-slate-700">
               {filteredBillings.map(comp => (
-                <tr key={comp.id} className="hover:bg-slate-50/70">
-                  <td className="py-3 px-4 font-bold text-slate-900 flex items-center gap-2">
-                    <Building2 size={16} className="text-[#4361EE]" />
-                    <span>{comp.companyName}</span>
+                <tr key={comp.id} className={`hover:bg-slate-50/70 ${comp.resolvedTenantId === currentTenant.id ? 'bg-blue-50/40' : ''}`}>
+                  <td className="py-3 px-4 font-bold text-slate-900">
+                    <div className="flex items-center gap-2">
+                      <Building2 size={16} className="text-[#4361EE] flex-shrink-0" />
+                      <div>
+                        <div className="flex items-center gap-1.5">
+                          <span>{comp.companyName}</span>
+                          {comp.resolvedTenantId === currentTenant.id && (
+                            <span className="text-[9px] font-bold bg-blue-100 text-[#4361EE] px-1.5 py-0.5 rounded">ACTIVE</span>
+                          )}
+                        </div>
+                        {comp.domain && (
+                          <p className="text-[10px] font-normal text-slate-400">{comp.domain}</p>
+                        )}
+                      </div>
+                    </div>
                   </td>
                   <td className="py-3 px-4">
                     <span className="font-semibold text-slate-800 bg-slate-100 px-2 py-0.5 rounded text-[10px]">
@@ -226,7 +304,7 @@ export const SuperAdminView: React.FC = () => {
                       <div className="w-16 bg-slate-100 rounded-full h-1.5">
                         <div 
                           className="bg-[#4361EE] h-1.5 rounded-full" 
-                          style={{ width: `${(comp.activeSeats / comp.seatLimit) * 100}%` }}
+                          style={{ width: `${Math.min(100, (comp.activeSeats / Math.max(1, comp.seatLimit)) * 100)}%` }}
                         />
                       </div>
                     </div>
@@ -245,21 +323,35 @@ export const SuperAdminView: React.FC = () => {
                     </span>
                   </td>
                   <td className="py-3 px-4 text-right">
-                    {comp.status === 'active' ? (
-                      <button
-                        onClick={() => updateCompanyStatus(comp.id, 'suspended')}
-                        className="px-2.5 py-1 text-[11px] font-semibold text-rose-600 hover:bg-rose-50 rounded transition-colors"
-                      >
-                        Suspend
-                      </button>
-                    ) : (
-                      <button
-                        onClick={() => updateCompanyStatus(comp.id, 'active')}
-                        className="px-2.5 py-1 text-[11px] font-semibold text-emerald-600 hover:bg-emerald-50 rounded transition-colors"
-                      >
-                        Activate
-                      </button>
-                    )}
+                    <div className="inline-flex items-center gap-1.5">
+                      {comp.resolvedTenantId && (
+                        <button
+                          onClick={() => {
+                            switchTenant(comp.resolvedTenantId!);
+                            setCurrentView('dashboard');
+                          }}
+                          className="px-2.5 py-1 text-[11px] font-semibold text-[#4361EE] hover:bg-blue-50 rounded transition-colors inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <ExternalLink size={11} />
+                          <span>Open</span>
+                        </button>
+                      )}
+                      {comp.status === 'active' ? (
+                        <button
+                          onClick={() => updateCompanyStatus(comp.id, 'suspended')}
+                          className="px-2.5 py-1 text-[11px] font-semibold text-rose-600 hover:bg-rose-50 rounded transition-colors cursor-pointer"
+                        >
+                          Suspend
+                        </button>
+                      ) : (
+                        <button
+                          onClick={() => updateCompanyStatus(comp.id, 'active')}
+                          className="px-2.5 py-1 text-[11px] font-semibold text-emerald-600 hover:bg-emerald-50 rounded transition-colors cursor-pointer"
+                        >
+                          Activate
+                        </button>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -429,10 +521,11 @@ export const SuperAdminView: React.FC = () => {
               </button>
               <button
                 type="submit"
-                className="px-5 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg shadow-sm flex items-center gap-1.5"
+                disabled={isProvisioning}
+                className="px-5 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 rounded-lg shadow-sm flex items-center gap-1.5 cursor-pointer"
               >
-                <Building2 size={14} />
-                <span>Provision Client Organization</span>
+                {isProvisioning ? <RefreshCw size={14} className="animate-spin" /> : <Building2 size={14} />}
+                <span>{isProvisioning ? 'Syncing to Cloud...' : 'Provision Client Organization'}</span>
               </button>
             </div>
           </form>

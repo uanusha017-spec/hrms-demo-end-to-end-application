@@ -22,9 +22,19 @@ import {
   Camera,
   Upload,
   Sparkles,
-  RotateCcw
+  RotateCcw,
+  GitBranch,
+  Layers,
+  FolderLock,
+  ClipboardCheck
 } from 'lucide-react';
 import { User, UserRole } from '../types';
+import {
+  OrgChartPanel,
+  DepartmentsRolesPanel,
+  DocumentVaultPanel,
+  LifecycleOnboardingPanel
+} from '../components/CoreHrModules';
 
 const PRESET_AVATARS = [
   'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80',
@@ -49,6 +59,7 @@ export const EmployeesView: React.FC = () => {
     showToast 
   } = useApp();
 
+  const [activeTab, setActiveTab] = useState<'directory' | 'org_chart' | 'departments' | 'documents' | 'lifecycle'>('directory');
   const [selectedDept, setSelectedDept] = useState<string>('all');
   const [search, setSearch] = useState('');
   const [showAddModal, setShowAddModal] = useState(false);
@@ -335,6 +346,42 @@ export const EmployeesView: React.FC = () => {
         </div>
       </div>
 
+      {/* Core HR Module Sub-Navigation */}
+      <div className="flex items-center gap-1.5 border-b border-slate-200 pb-2.5 overflow-x-auto">
+        {[
+          { id: 'directory', label: `Employee Directory (${tenantUsers.length})`, icon: Users },
+          { id: 'org_chart', label: 'Org Chart', icon: GitBranch },
+          { id: 'departments', label: 'Departments & Roles', icon: Layers },
+          { id: 'documents', label: 'Document Vault', icon: FolderLock },
+          { id: 'lifecycle', label: 'Onboarding & Exit', icon: ClipboardCheck },
+        ].map((tab) => {
+          const Icon = tab.icon;
+          const active = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id as typeof activeTab)}
+              className={`px-3.5 py-2 text-xs font-bold rounded-lg transition-colors whitespace-nowrap flex items-center gap-1.5 cursor-pointer ${
+                active
+                  ? 'bg-[#14213D] text-white shadow-xs'
+                  : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+              }`}
+            >
+              <Icon size={14} />
+              <span>{tab.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {activeTab === 'org_chart' && <OrgChartPanel />}
+      {activeTab === 'departments' && <DepartmentsRolesPanel />}
+      {activeTab === 'documents' && <DocumentVaultPanel />}
+      {activeTab === 'lifecycle' && <LifecycleOnboardingPanel />}
+
+      {activeTab === 'directory' && (
+      <>
       {/* Filter and Search Bar */}
       <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs flex flex-col md:flex-row items-center justify-between gap-3">
         <div className="relative w-full md:w-80">
@@ -489,6 +536,8 @@ export const EmployeesView: React.FC = () => {
           </table>
         </div>
       </div>
+      </>
+      )}
 
       {/* Employee Detail Modal */}
       {selectedUser && (

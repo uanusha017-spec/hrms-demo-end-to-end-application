@@ -282,7 +282,15 @@ export function computeTenantPayrollFromAttendanceAndLeaves(params: {
     );
     const overtimeHours = Number(
       empAttendance
-        .reduce((sum, a) => sum + Math.max(0, (Number(a.workHours) || 0) - 8), 0)
+        .reduce(
+          (sum, a) =>
+            sum +
+            Math.max(
+              Number(a.overtimeHours) || 0,
+              Math.max(0, (Number(a.workHours) || 0) - 8)
+            ),
+          0
+        )
         .toFixed(1)
     );
 

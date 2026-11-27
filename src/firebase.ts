@@ -9,7 +9,8 @@ import {
   deleteDoc,
   getDocs,
   getDocsFromServer,
-  getDocFromServer
+  getDocFromServer,
+  writeBatch
 } from 'firebase/firestore';
 import { getAuth } from 'firebase/auth';
 import firebaseConfig from '../firebase-applet-config.json';
@@ -148,6 +149,50 @@ export async function saveDocToCloud(
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path, false);
     return false;
+  }
+}
+
+export interface BatchWriteEntry {
+  collectionName: string;
+  docId: string;
+  data: Record<string, unknown>;
+  merge?: boolean;
+}
+
+/**
+ * Atomically writes multiple documents in a single Firestore batch commit so
+ * multi-collection records (e.g., new tenant + admin user + billing + payroll cycle)
+ * become visible together across all devices. Falls back to parallel setDoc on batch failure.
+ */
+export async function saveBatchToCloud(entries: BatchWriteEntry[]): Promise<boolean> {
+  if (entries.length === 0) return true;
+  try {
+    const batch = writeBatch(db);
+    for (const entry of entries) {
+      const cleanData = sanitizeForFirestore(entry.data);
+      const ref = doc(db, entry.collectionName, entry.docId);
+      if (entry.merge) {
+        batch.set(ref, cleanData, { merge: true });
+      } else {
+        batch.set(ref, cleanData);
+      }
+    }
+    await batch.commit();
+    return true;
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.WRITE,
+      entries.map((e) => `${e.collectionName}/${e.docId}`).join(','),
+      false
+    );
+    // Fallback to individual writes so partial network issues still persist what they can
+    const results = await Promise.all(
+      entries.map((entry) =>
+        saveDocToCloud(entry.collectionName, entry.docId, entry.data, Boolean(entry.merge))
+      )
+    );
+    return results.every(Boolean);
   }
 }
 

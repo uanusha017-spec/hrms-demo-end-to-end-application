@@ -27,6 +27,7 @@ export const OperationsView: React.FC = () => {
     deleteAsset,
     tickets, 
     addTicket, 
+    updateTicketStatus,
     users,
     currentUser, 
     currentTenant,
@@ -316,12 +317,13 @@ export const OperationsView: React.FC = () => {
                     <th className="py-3 px-4">Priority</th>
                     <th className="py-3 px-4">Status</th>
                     <th className="py-3 px-4">Logged Date</th>
+                    {isFinanceOrHR && <th className="py-3 px-4 text-right">Resolution</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-slate-700">
                   {tenantTickets.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="py-10 text-center text-slate-400">
+                      <td colSpan={isFinanceOrHR ? 7 : 6} className="py-10 text-center text-slate-400">
                         <p className="font-semibold text-slate-600">No support tickets currently open for {currentTenant.name}.</p>
                         <p className="text-[11px] text-slate-400 mt-1">Click "Raise Ticket" above to submit a query to HR or IT.</p>
                       </td>
@@ -332,23 +334,55 @@ export const OperationsView: React.FC = () => {
                         <td className="py-3 px-4 font-semibold text-slate-900">{tkt.employeeName}</td>
                         <td className="py-3 px-4 font-medium text-slate-800">{tkt.subject}</td>
                         <td className="py-3 px-4">
-                          <span className="bg-blue-50 text-[#4361EE] px-2 py-0.5 rounded text-[10px] font-semibold">
+                          <span className="text-xs font-semibold text-[#4361EE]">
                             {tkt.category}
                           </span>
                         </td>
                         <td className="py-3 px-4">
-                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                            tkt.priority === 'high' ? 'bg-rose-100 text-rose-800' : 'bg-slate-100 text-slate-700'
+                          <span className={`text-[11px] font-bold uppercase ${
+                            tkt.priority === 'high' ? 'text-rose-600' : tkt.priority === 'medium' ? 'text-amber-600' : 'text-slate-600'
                           }`}>
-                            {tkt.priority.toUpperCase()}
+                            {tkt.priority}
                           </span>
                         </td>
                         <td className="py-3 px-4">
-                          <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-bold">
-                            {tkt.status.replace('_', ' ').toUpperCase()}
+                          <span className={`text-[11px] font-bold uppercase ${
+                            tkt.status === 'resolved'
+                              ? 'text-emerald-700'
+                              : tkt.status === 'in_progress'
+                              ? 'text-[#4361EE]'
+                              : 'text-amber-600'
+                          }`}>
+                            {tkt.status.replace('_', ' ')}
                           </span>
                         </td>
                         <td className="py-3 px-4 text-slate-400 font-mono text-[11px]">{tkt.createdAt}</td>
+                        {isFinanceOrHR && (
+                          <td className="py-3 px-4 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1.5">
+                              {tkt.status === 'open' && (
+                                <button
+                                  type="button"
+                                  onClick={() => updateTicketStatus(tkt.id, 'in_progress')}
+                                  className="px-2.5 py-1 text-[11px] font-semibold text-[#4361EE] bg-blue-50 hover:bg-blue-100 rounded cursor-pointer"
+                                >
+                                  Start Work
+                                </button>
+                              )}
+                              {tkt.status !== 'resolved' ? (
+                                <button
+                                  type="button"
+                                  onClick={() => updateTicketStatus(tkt.id, 'resolved')}
+                                  className="px-2.5 py-1 text-[11px] font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded cursor-pointer"
+                                >
+                                  Resolve
+                                </button>
+                              ) : (
+                                <span className="text-[11px] text-slate-400">Closed</span>
+                              )}
+                            </div>
+                          </td>
+                        )}
                       </tr>
                     ))
                   )}

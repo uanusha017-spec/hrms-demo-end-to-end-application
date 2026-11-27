@@ -27,7 +27,8 @@ import {
   AlertTriangle,
   Lock,
   ChevronDown,
-  X
+  X,
+  Megaphone
 } from 'lucide-react';
 import { UserRole } from '../types';
 import { FileText, Calendar as CalendarIcon } from 'lucide-react';
@@ -58,6 +59,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ collapsed, setCollapsed }) => 
           { id: 'dashboard', label: 'Platform Architecture & Owner', icon: BarChart3, badge: 'Owner' },
           { id: 'super_admin', label: 'Multi-Tenant SaaS Hub', icon: ShieldCheck, badge: 'Platform' },
           { id: 'employees', label: 'Global Staff Directory', icon: Users },
+          { id: 'engagement', label: 'Announcements & eNPS', icon: Megaphone },
           { id: 'demo_bookings', label: 'Verified Demo Leads', icon: CalendarIcon, badge: 'Leads' },
           { id: 'audit_logs', label: 'Global Audit Vault', icon: Lock },
           { id: 'spec_document', label: 'Requirement Spec (RSD)', icon: FileText, badge: 'SRS' }
@@ -72,6 +74,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ collapsed, setCollapsed }) => 
           { id: 'payroll', label: 'Executive Payroll Engine', icon: CreditCard, badge: 'ACH Ready' },
           { id: 'recruitment', label: 'Talent Acquisition (ATS)', icon: Briefcase, badge: 'ATS' },
           { id: 'performance', label: 'Performance Appraisals', icon: TrendingUp },
+          { id: 'engagement', label: 'Announcements & eNPS', icon: Megaphone },
           { id: 'expenses', label: 'Expense Reimbursements', icon: Receipt },
           { id: 'assets', label: 'Company IT Assets', icon: Laptop },
           { id: 'reports', label: 'Corporate Analytics', icon: Layers },
@@ -85,6 +88,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ collapsed, setCollapsed }) => 
           { id: 'dashboard', label: 'Executive KPI Cockpit', icon: BarChart3, badge: 'C-Suite' },
           { id: 'employees', label: 'Company Headcount', icon: Users },
           { id: 'payroll', label: 'Executive Payroll Summary', icon: CreditCard, badge: 'Finance' },
+          { id: 'engagement', label: 'Announcements & eNPS', icon: Megaphone },
           { id: 'reports', label: 'Executive Analytics', icon: Layers },
           { id: 'settings', label: 'Corporate Policies', icon: Settings },
           { id: 'spec_document', label: 'Requirement Spec (RSD)', icon: FileText, badge: 'SRS' }
@@ -99,6 +103,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ collapsed, setCollapsed }) => 
           { id: 'payroll', label: 'Automated Payroll Engine', icon: CreditCard, badge: 'Engine' },
           { id: 'recruitment', label: 'Talent Acquisition (ATS)', icon: Briefcase, badge: 'ATS' },
           { id: 'performance', label: 'Performance Appraisals', icon: TrendingUp },
+          { id: 'engagement', label: 'Announcements & eNPS', icon: Megaphone },
           { id: 'expenses', label: 'Expense Reimbursements', icon: Receipt },
           { id: 'assets', label: 'IT Assets Register', icon: Laptop },
           { id: 'helpdesk', label: 'HR Helpdesk & Query', icon: LifeBuoy },
@@ -126,6 +131,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ collapsed, setCollapsed }) => 
           { id: 'attendance', label: 'Team Shifts & Punches', icon: Clock, badge: 'Approve' },
           { id: 'leaves', label: 'Team Leave Requests', icon: Calendar, badge: 'Pending' },
           { id: 'performance', label: 'Team Appraisals & OKRs', icon: TrendingUp },
+          { id: 'engagement', label: 'Announcements & eNPS', icon: Megaphone },
           { id: 'expenses', label: 'Team Expense Approvals', icon: Receipt },
           { id: 'reports', label: 'Team Productivity', icon: Layers },
           { id: 'spec_document', label: 'Requirement Spec (RSD)', icon: FileText, badge: 'SRS' }
@@ -137,6 +143,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ collapsed, setCollapsed }) => 
           { id: 'attendance', label: 'Squad Attendance', icon: Clock },
           { id: 'leaves', label: 'Squad Leave Calendar', icon: Calendar },
           { id: 'performance', label: 'Peer Reviews & Goals', icon: TrendingUp },
+          { id: 'engagement', label: 'Announcements & eNPS', icon: Megaphone },
           { id: 'spec_document', label: 'Requirement Spec (RSD)', icon: FileText, badge: 'SRS' }
         ];
 
@@ -147,6 +154,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ collapsed, setCollapsed }) => 
           { id: 'leaves', label: 'My Leaves & Apply', icon: Calendar },
           { id: 'payroll', label: 'My Digital Payslips', icon: CreditCard, badge: 'PDF' },
           { id: 'performance', label: 'My Goals & Self-Review', icon: TrendingUp },
+          { id: 'engagement', label: 'Announcements & eNPS', icon: Megaphone },
           { id: 'expenses', label: 'My Expense Claims', icon: Receipt },
           { id: 'assets', label: 'My Assigned IT Assets', icon: Laptop },
           { id: 'helpdesk', label: 'Support & Helpdesk', icon: LifeBuoy },
@@ -157,6 +165,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ collapsed, setCollapsed }) => 
         return [
           { id: 'dashboard', label: 'Recruitment Overview', icon: BarChart3 },
           { id: 'recruitment', label: 'Candidate Pipeline (ATS)', icon: Briefcase, badge: 'Kanban' },
+          { id: 'engagement', label: 'Announcements & eNPS', icon: Megaphone },
           { id: 'helpdesk', label: 'HR Helpdesk & Query', icon: LifeBuoy },
           { id: 'spec_document', label: 'Requirement Spec (RSD)', icon: FileText, badge: 'SRS' }
         ];

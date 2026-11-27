@@ -208,6 +208,46 @@
     "/deleted_ids/{tombstoneId}": {
       "schema": "Tenant",
       "description": "Deletion tombstones preventing stale device caches from resurrecting deleted records"
+    },
+    "/shifts/{shiftId}": {
+      "schema": "Tenant",
+      "description": "Company-isolated shift templates and weekly shift roster assignments"
+    },
+    "/employee_documents/{docId}": {
+      "schema": "AppNotification",
+      "description": "Employee document vault (Offer Letters, ID verification, Form 16, NDAs, Policies)"
+    },
+    "/onboarding_tasks/{taskId}": {
+      "schema": "AppNotification",
+      "description": "Employee onboarding and offboarding lifecycle checklist tasks"
+    },
+    "/interviews/{interviewId}": {
+      "schema": "AppNotification",
+      "description": "Scheduled recruitment interview rounds and evaluation scorecards"
+    },
+    "/offer_letters/{offerId}": {
+      "schema": "PayrollCycle",
+      "description": "Candidate offer letters and digital onboarding conversion records"
+    },
+    "/performance_reviews/{reviewId}": {
+      "schema": "AppNotification",
+      "description": "Structured self, manager, and 360-degree performance appraisal reviews"
+    },
+    "/continuous_feedback/{feedbackId}": {
+      "schema": "AppNotification",
+      "description": "Continuous peer kudos, constructive feedback, and Performance Improvement Plans (PIP)"
+    },
+    "/announcements/{announcementId}": {
+      "schema": "AppNotification",
+      "description": "Company announcements, policy updates, and read acknowledgments"
+    },
+    "/enps_surveys/{responseId}": {
+      "schema": "AppNotification",
+      "description": "Employee Net Promoter Score (eNPS) and workplace pulse survey responses"
+    },
+    "/employee_loans/{loanId}": {
+      "schema": "PayrollCycle",
+      "description": "Employee salary advances, loans, and EMI repayment schedules"
     }
   }
 }
